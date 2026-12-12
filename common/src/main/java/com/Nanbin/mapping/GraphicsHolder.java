@@ -44,7 +44,10 @@ public final class GraphicsHolder {
 	}
 
 	public GraphicsHolder(CompatDrawContext drawContext) {
-		this.matrices = new MatrixStack();
+		// GUI 空间必须共用界面这一帧的矩阵栈：否则 push/translate/scale 只改这个壳自己的栈，
+		// 而 CompatDrawContext 的 fill / drawTexture / drawText 全用 context 里那套矩阵，
+		// 表现为「缩放的文字画在 (0,0)」「画布平移缩放完全没反应」。
+		this.matrices = drawContext == null ? new MatrixStack() : drawContext.getMatrices();
 		this.vertexConsumers = null;
 		this.drawContext = drawContext;
 	}

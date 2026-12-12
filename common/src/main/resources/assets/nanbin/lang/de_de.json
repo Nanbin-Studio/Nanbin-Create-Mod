@@ -207,7 +207,6 @@
   "gui.nanbin.js_data.no_data": "Keine Daten verfügbar – platziere das Schild in einem Bahnhof und stelle sicher, dass er Bahnsteige, Linien und Ausgänge hat",
   "gui.nanbin.config.title": "Konfiguration",
   "gui.nanbin.config.route_map": "Globale Überschreibung des Liniennetzplans",
-  "gui.nanbin.config.route_map.apply": "Anwenden",
   "gui.nanbin.config.homepage": "Mod‑Homepage",
   "gui.nanbin.config.contributors": "Mitwirkende",
   "gui.nanbin.custom_text.title": "Benutzerdefinierter Text",

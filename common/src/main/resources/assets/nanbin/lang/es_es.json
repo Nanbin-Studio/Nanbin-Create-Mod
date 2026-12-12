@@ -207,7 +207,6 @@
   "gui.nanbin.js_data.no_data": "No hay datos disponibles: coloca el cartel dentro de una estación y comprueba que tenga andenes, líneas y salidas",
   "gui.nanbin.config.title": "Configuración",
   "gui.nanbin.config.route_map": "Sustitución global del mapa de la línea",
-  "gui.nanbin.config.route_map.apply": "Aplicar",
   "gui.nanbin.config.homepage": "Página web del mod",
   "gui.nanbin.config.contributors": "Colaboradores",
   "gui.nanbin.custom_text.title": "Texto personalizado",

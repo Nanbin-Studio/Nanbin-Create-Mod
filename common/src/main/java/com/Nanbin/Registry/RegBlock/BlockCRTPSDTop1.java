@@ -45,24 +45,13 @@ import java.util.Optional;
  */
 public class BlockCRTPSDTop1 extends BlockPSDTop implements EntityBlockMapper {
 
-    /** 吊板下方的屏蔽门高度：门与玻璃都分上下两格。 */
     private static final int PSD_HEIGHT = 2;
-    /** 一次剪刀最多带动的连续吊板格数，避免误点一下收掉整条站台。 */
     private static final int MAX_RUN = 64;
-
-    /** 未收起：下方还压着屏蔽门。 */
     public static final int CUT_NONE = 0;
-    /** 已收起，原来下方是门体。 */
     public static final int CUT_DOOR = 1;
-    /** 已收起，原来下方是玻璃。 */
     public static final int CUT_GLASS = 2;
-    /** 已收起，原来下方是端玻璃。 */
     public static final int CUT_GLASS_END = 3;
 
-    /**
-     * 收起标记：0 = 下方仍有屏蔽门，1/2/3 = 已被剪刀收起，数值记录原来下方是哪一种。
-     * 记在方块状态而不是方块实体上，客户端渲染器才能继续按原来的门／玻璃画导视。
-     */
     public static final IntProperty CUT_KIND = IntProperty.of("cut_kind", CUT_NONE, CUT_GLASS_END);
 
     public BlockCRTPSDTop1() {
@@ -74,11 +63,11 @@ public class BlockCRTPSDTop1 extends BlockPSDTop implements EntityBlockMapper {
         return new BlockEntity(blockPos, blockState);
     }
 
-    /** 父类会返回 MTR 的 psd_top 物品，这里改回本模组的吊板物品。 */
-    @Override
-    public Item asItem() {
-        return Items.CRT_PSD_TOP_1.get();
-    }
+//    /** 父类会返回 MTR 的 psd_top 物品，这里改回本模组的吊板物品。 */
+//    @Override
+//    public Item asItem() {
+//        return Items.CRT_PSD_TOP_1.get();
+//    }
 
     @Override
     protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {

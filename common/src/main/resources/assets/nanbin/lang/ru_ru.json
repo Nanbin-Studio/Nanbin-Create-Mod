@@ -207,7 +207,6 @@
   "gui.nanbin.js_data.no_data": "Нет доступных данных — поместите указатель внутрь станции и убедитесь, что у неё есть платформы, линии и выходы",
   "gui.nanbin.config.title": "Настройки",
   "gui.nanbin.config.route_map": "Глобальная замена схемы линии",
-  "gui.nanbin.config.route_map.apply": "Применить",
   "gui.nanbin.config.homepage": "Страница мода",
   "gui.nanbin.config.contributors": "Авторы",
   "gui.nanbin.custom_text.title": "Произвольный текст",

@@ -82,8 +82,23 @@ public final class CompatDrawContext extends DrawableHelper {
 
 	// ------------------------------------------------------------------ 文字
 
+	/**
+	 * GUI 文字必须<b>当场画出来</b>，不能塞进 {@code getBufferBuilders().getEntityVertexConsumers()}。
+	 *
+	 * <p>那条路是给世界渲染用的：顶点由 {@code WorldRenderer} 在世界阶段统一 {@code draw()}，
+	 * 界面阶段追加进去的文字要等到<b>下一帧的世界渲染</b>才被画，紧接着又被这一帧的 GUI 背景盖掉，
+	 * 表现就是「这行字怎么都不显示」（配置界面的「深色模式」、JSON 界面的标题/提示都踩过）。</p>
+	 *
+	 * <p>{@link TextRenderer#draw(MatrixStack, Text, float, float, int)} /
+	 * {@link TextRenderer#drawWithShadow(MatrixStack, Text, float, float, int)} 内部用 immediate
+	 * 顶点消费者并当场 flush，和原版 {@code DrawableHelper#drawTextWithShadow} 同一条路径。</p>
+	 */
 	public void drawText(TextRenderer textRenderer, Text text, int x, int y, int color, boolean shadow) {
-		textRenderer.draw(text, x, y, color, shadow, matrices.peek().getPositionMatrix(), MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers(), true, 0, 0xF000F0);
+		if (shadow) {
+			textRenderer.drawWithShadow(matrices, text, x, y, color);
+		} else {
+			textRenderer.draw(matrices, text, x, y, color);
+		}
 	}
 
 	public void drawText(TextRenderer textRenderer, String text, int x, int y, int color, boolean shadow) {
@@ -91,7 +106,11 @@ public final class CompatDrawContext extends DrawableHelper {
 	}
 
 	public void drawText(TextRenderer textRenderer, OrderedText text, int x, int y, int color, boolean shadow) {
-		textRenderer.draw(text, x, y, color, shadow, matrices.peek().getPositionMatrix(), MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers(), true, 0, 0xF000F0);
+		if (shadow) {
+			textRenderer.drawWithShadow(matrices, text, x, y, color);
+		} else {
+			textRenderer.draw(matrices, text, x, y, color);
+		}
 	}
 
 	public void drawTextWithShadow(TextRenderer textRenderer, Text text, int x, int y, int color) {

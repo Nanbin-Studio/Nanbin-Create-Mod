@@ -65,9 +65,10 @@ public class BlockCRTRailwaySignMiddle extends BlockRailwaySign {
 	public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
 		final ActionResult result = IBlock.checkHoldingBrush(world, player, () -> {
 			if (player instanceof ServerPlayerEntity serverPlayer) {
-				// 中间格本身没有方块实体：先定位整条牌的端部，再由客户端打开 CRT 编辑器。
-				// 旧实现调用 MTR 的 openRailwaySignScreenS2C，弹回的是原版铁路指示牌界面。
-				final BlockPos screenPos = BlockCRTRailwaySign.resolveEditorPos(world, pos);
+				// 中间格本身没有方块实体：先定位「玩家点到的那一面」所属的端部，再由客户端打开 CRT 编辑器。
+				// 旧实现调用 MTR 的 openRailwaySignScreenS2C，弹回的是原版铁路指示牌界面；
+				// 而统一解析到同一个端部又会让第二面永远编辑不到。
+				final BlockPos screenPos = BlockCRTRailwaySign.resolveEditorPos(world, pos, player, hit);
 				Registry.sendPacketToClient(serverPlayer, PacketHandler.PACKET_OPEN_BLOCK_ENTITY_SCREEN, buf -> buf.writeBlockPos(screenPos));
 			}
 		});

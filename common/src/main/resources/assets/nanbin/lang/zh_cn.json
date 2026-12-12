@@ -207,7 +207,6 @@
   "gui.nanbin.js_data.no_data": "这里没有可用的数据：请把指示牌放在车站范围内，并确认车站已有站台/线路/出口",
   "gui.nanbin.config.title": "配置",
   "gui.nanbin.config.route_map": "全局覆写线路图",
-  "gui.nanbin.config.route_map.apply": "应用",
   "gui.nanbin.config.homepage": "模组主页",
   "gui.nanbin.config.contributors": "贡献者",
   "gui.nanbin.custom_text.title": "自定义文本",

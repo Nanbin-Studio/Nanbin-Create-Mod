@@ -50,11 +50,11 @@ public class NanbinConfigScreen extends NanbinUIScreen {
     @Override
     protected void buildComponents() {
         addTitle(Text.translatable("gui.nanbin.config.title"));
-        // 左侧名称、右侧文本框
+        // 左侧名称、右侧文本框；网址在关闭界面时统一保存（{@link #saveRouteMapUrl()}），不再挂「应用」按钮。
+        // 不挂按钮时 NanbinUITextFieldItem 的按钮宽度为 0，文本框会自动占满整行右侧。
         routeMapUrlField = addTextField(Text.translatable("gui.nanbin.config.route_map"),
                         NanbinClientConfig.getRouteMapUrl(), ROUTE_MAP_URL_MAX_LENGTH)
-                .setSuggestion(ROUTE_MAP_URL_SUGGESTION)
-                .setButton(Text.translatable("gui.nanbin.config.route_map.apply"), this::applyRouteMapUrl);
+                .setSuggestion(ROUTE_MAP_URL_SUGGESTION);
 
         addComponent(new NanbinUISelectButtonItem(Text.translatable("gui.nanbin.config.dark_mode"),
                 NanbinClientConfig::isDarkMode, this::toggleDarkMode));
@@ -100,6 +100,10 @@ public class NanbinConfigScreen extends NanbinUIScreen {
         CRTEditorTheme.applyDarkMode(NanbinClientConfig.isDarkMode());
     }
 
+    /**
+     * 线路图网址的保存入口：按设计只在关闭界面时调用（文本框右侧的「应用」按钮已移除，
+     * 不再需要「立刻应用」这条路径）。
+     */
     private void saveRouteMapUrl() {
         if (routeMapUrlField == null) {
             return;
@@ -108,16 +112,6 @@ public class NanbinConfigScreen extends NanbinUIScreen {
         if (url.equals(NanbinClientConfig.getRouteMapUrl())) {
             return;
         }
-        NanbinClientConfig.setRouteMapUrl(url);
-        RouteMapOverride.apply(url);
-    }
-
-    /** 「应用」按钮：不等关闭界面，立刻保存并重新拉取线路图。 */
-    private void applyRouteMapUrl() {
-        if (routeMapUrlField == null) {
-            return;
-        }
-        final String url = routeMapUrlField.getText().trim();
         NanbinClientConfig.setRouteMapUrl(url);
         RouteMapOverride.apply(url);
     }

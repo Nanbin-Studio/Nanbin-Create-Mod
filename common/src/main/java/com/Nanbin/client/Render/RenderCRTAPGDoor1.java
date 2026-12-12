@@ -99,10 +99,8 @@ public class RenderCRTAPGDoor1 implements BlockEntityRenderer<BlockCRTAPGDoor1.B
 					lightTexture = "off";
 					translucent = false;
 				}
-				drawModel(matrices, vertexConsumers, baseMatrix, blockTexture("crt_apg_door_light_" + lightTexture + "_old.png"), CRT_APG_LIGHT_1, translucent, light, overlay, graphics -> {
-					graphics.translate(-0.5F, 0.0F, 0.0F);
-					graphics.scale(0.5F, 1.0F, 1.0F);
-				});
+				drawModel(matrices, vertexConsumers, baseMatrix, blockTexture("crt_door_light_" + lightTexture +".png"), CRT_APG_LIGHT_1, translucent, light, overlay,
+						graphics -> graphics.translate(-0.5F, 0.0F, 0.0F));
 			}
 		}
 
@@ -215,7 +213,14 @@ public class RenderCRTAPGDoor1 implements BlockEntityRenderer<BlockCRTAPGDoor1.B
 				&& doorPos.getZ() <= Math.max(position1.getZ(), position2.getZ()) + PLATFORM_SEARCH_RANGE;
 	}
 
-	/** 门顶指示灯：门框上方的小灯条（含可旋转的遮光片）。 */
+	/**
+	 * 门顶指示灯：一根横向灯条（3×1×1 像素），贴在玻璃侧、矮门门板顶边的位置。
+	 *
+	 * <p>不要再往里塞 MTR 全高 APG 灯的「斜遮光片」（{@code setPos(0, -9.05, -4.95)} + 22.5° 那个
+	 * 子节点）：那颗灯的灯体在 {@code y=-9} 附近，罩子和灯体贴在一起；本模型的灯体为了配矮门
+	 * 已经下移到 {@code y=-1.5}，罩子照搬过来就会变成门顶上半格悬空的一小片斜片，
+	 * 且宽度 4 会让 8×8 贴图的 UV（{@code 2*(1+4)=10}）溢出。</p>
+	 */
 	private static class ModelAPGDoorLight extends Model {
 		private final ModelMapper bone;
 
@@ -223,12 +228,8 @@ public class RenderCRTAPGDoor1 implements BlockEntityRenderer<BlockCRTAPGDoor1.B
 			super(RenderLayer::getEntityCutout);
 			final ModelDataWrapper modelDataWrapper = new ModelDataWrapper(this, 8, 8);
 			bone = new ModelMapper(modelDataWrapper);
-			bone.texOffs(0, 4).addBox(-8.0F, -1.5F, -5.2F, 4, 1, 1, 0.05F, false);
-			final ModelMapper cube = new ModelMapper(modelDataWrapper);
-			cube.setPos(0.0F, -9.05F, -4.95F);
-			bone.addChild(cube);
-			cube.setRotationAngle(0.3927F, 0.0F, 0.0F);
-			cube.texOffs(0, 0).addBox(-0.5F, 0.05F, -3.05F, 1, 1, 3, 0.05F, false);
+			// 3 宽刚好铺满 8×8 贴图（2×(1+3)=8），配合 render 里的 translate(-0.5,0,0) 落在玻璃侧门顶上沿
+			bone.texOffs(0, 4).addBox(-8.0F, -1.5F, -5.2F, 3, 1, 1, 0.05F, false);
 			modelDataWrapper.setModelPart(8, 8);
 			bone.setModelPart();
 		}

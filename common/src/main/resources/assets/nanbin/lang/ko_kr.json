@@ -207,7 +207,6 @@
   "gui.nanbin.js_data.no_data": "사용 가능한 데이터가 없습니다 - 안내판을 역 안에 설치하고 승강장, 노선, 출구가 있는지 확인하세요",
   "gui.nanbin.config.title": "설정",
   "gui.nanbin.config.route_map": "노선도 전체 덮어쓰기",
-  "gui.nanbin.config.route_map.apply": "적용",
   "gui.nanbin.config.homepage": "모드 홈페이지",
   "gui.nanbin.config.contributors": "기여자",
   "gui.nanbin.custom_text.title": "사용자 지정 텍스트",

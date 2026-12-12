@@ -32,6 +32,7 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
@@ -63,19 +64,22 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 	}
 
 	/**
-	 * 手持刷子右键：不管点到哪一格、哪个面，都定位到整条牌的一端并打开 CRT 专用编辑界面
+	 * 手持刷子右键：定位到<b>玩家点到的那一面</b>所对应的端部方块，打开 CRT 专用编辑界面
 	 * （不再走 MTR 原版 RailwaySignScreen）。方块实体数据格式与原版一致，存档兼容。
 	 *
 	 * <p>旧实现只在点到「正面 / 背面」时发包：顶面、侧面、格与格的接缝都会落空；
 	 * 而落空之后既没有回落也没有提示，玩家点到中间格时更是由 {@link BlockCRTRailwaySignMiddle}
 	 * 走 MTR 原版界面，于是就出现了「右键打开的不是新编辑器」。</p>
+	 *
+	 * <p>另一个入口（{@link #resolveEditorPos(World, BlockPos, PlayerEntity, BlockHitResult)}）：
+	 * 正反面必须分别打开各自的端部，否则第二面永远打不开。</p>
 	 */
 	@Override
 	public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
 		final ActionResult result = IBlock.checkHoldingBrush(world, player, () -> {
 			if (player instanceof ServerPlayerEntity serverPlayer) {
 				// 服务端 → 客户端：请求打开该方块实体对应的屏幕（S2C）。
-				final BlockPos screenPos = resolveEditorPos(world, pos);
+				final BlockPos screenPos = resolveEditorPos(world, pos, player, hit);
 				Registry.sendPacketToClient(serverPlayer, PacketHandler.PACKET_OPEN_BLOCK_ENTITY_SCREEN, buf -> buf.writeBlockPos(screenPos));
 			}
 		});
@@ -84,10 +88,70 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 	}
 
 	/**
+	 * 按「玩家点到的那一面」定位编辑目标：返回该面所属端部的方块位置。
+	 *
+	 * <p>一格 CRT 铁路告示牌在数据上其实是<b>两块背靠背的牌</b>：整条牌两端各有一个
+	 * {@link BlockCRTRailwaySign} 端部方块，两者朝向相反，各自持有一套方块实体数据
+	 * （自由布局 JSON / 线路选择）。MTR 原版的交互正是「点哪一面就打开那一面的端部」，
+	 * 因此正反面天然是两次独立编辑。本模组此前无论点哪一面都收敛到同一个端部
+	 * （{@link #resolveEditorPos(World, BlockPos)}），于是第二面永远打不开、
+	 * 永远显示未设计占位牌。</p>
+	 *
+	 * <p>判定规则：牌面法向的那两个水平面（即正面 / 背面）直接采用命中面；点在顶面、底面、
+	 * 端面或格与格的接缝时，用玩家眼睛相对牌面的位置判断站在哪一侧，保证从任意角度右键
+	 * 都能打开「看得见的那一面」。</p>
+	 *
+	 * @return 编辑目标方块位置（判定不出面、或端部查找失败时退回整条牌的编辑起点，必定非 null）
+	 */
+	public static BlockPos resolveEditorPos(World world, BlockPos pos, @Nullable PlayerEntity player, @Nullable BlockHitResult hit) {
+		final Direction face = resolveClickedFace(world, pos, player, hit);
+		if (face != null) {
+			final BlockPos end = findEndWithDirectionCRT(world, pos, face.getOpposite(), false);
+			if (end != null) {
+				return end;
+			}
+		}
+		// 兜底：判定不出面（或端部查找失败）时退回旧逻辑，至少能打开一个可用界面。
+		return resolveEditorPos(world, pos);
+	}
+
+	/**
+	 * 玩家点到的是哪一面，返回该面的朝外方向；判定不出来时返回 null。
+	 *
+	 * <p>正面 / 背面以方块自身朝向为准：牌面法向 = {@code FACING} 与其反向，
+	 * 其中朝外可见的一面正是 {@code FACING.getOpposite()}（见模型：黑色内容区在 z 方向两侧，
+	 * 而渲染器把内容画在 {@code FACING.getOpposite()} 那一侧）。端部方块朝向相反，
+	 * 所以同一个公式对两个端部都成立。</p>
+	 */
+	@Nullable
+	public static Direction resolveClickedFace(World world, BlockPos pos, @Nullable PlayerEntity player, @Nullable BlockHitResult hit) {
+		final BlockState state = world.getBlockState(pos);
+		if (!(state.getBlock() instanceof BlockRailwaySign)) {
+			return null;
+		}
+		final Direction facing = IBlock.getStatePropertySafe(state, FACING);
+		if (hit != null) {
+			final Direction hitSide = hit.getSide();
+			// 只有牌面法向（正面 / 背面）才是「编辑目标那一面」；端面与顶底面另作判定。
+			if (hitSide == facing || hitSide == facing.getOpposite()) {
+				return hitSide;
+			}
+		}
+		if (player == null) {
+			return null;
+		}
+		final Direction front = facing.getOpposite();
+		final Vec3d delta = player.getEyePos().subtract(Vec3d.ofCenter(pos));
+		return delta.dotProduct(Vec3d.of(front.getVector())) >= 0.0 ? front : facing;
+	}
+
+	/**
 	 * 定位「整条牌的编辑起点」：沿牌面轴向找出两个端部，优先返回已经有布局数据的一端
 	 * （用户设计过的那一端），否则稳定返回起点端（朝向与牌面方向一致的那一端）。
 	 *
-	 * <p>结果与点击的是哪一格、哪一个面无关，因此端部、中间格、顶面、侧面打开的都是同一个界面。</p>
+	 * <p>此重载不区分正反面，只用于「没有点击信息」的场合（如客户端按坐标兜底打开）；
+	 * 刷子右键请用 {@link #resolveEditorPos(World, BlockPos, PlayerEntity, BlockHitResult)}，
+	 * 否则第二面会被错误地解析成第一面。</p>
 	 */
 	public static BlockPos resolveEditorPos(World world, BlockPos pos) {
 		final BlockState state = world.getBlockState(pos);

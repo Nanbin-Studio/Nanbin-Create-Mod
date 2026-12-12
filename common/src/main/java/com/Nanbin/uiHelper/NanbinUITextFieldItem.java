@@ -17,8 +17,8 @@ import java.util.function.Consumer;
  * <p>文本框不在屏幕的自动渲染列表里（避免盖住行底色），而是由本组件在内容区里自己绘制；
  * 输入由 {@link NanbinUIScreen#registerInputChild} 登记的控件负责。
  *
- * <p>可选地在文本框右侧挂一个按钮（{@link #setButton(Text, Runnable)}），
- * 例如线路图网址后面的「应用」。
+ * <p>可选地在文本框右侧挂一个按钮（{@link #setButton(Text, Runnable)}）；不挂按钮时
+ * 按钮宽度为 0，文本框自动占满整行右侧（配置界面的「全局覆写线路图」就是这种形态）。
  */
 public class NanbinUITextFieldItem extends NanbinUIComponent {
 

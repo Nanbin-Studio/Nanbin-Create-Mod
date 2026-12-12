@@ -100,8 +100,8 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_APG_GLASS_END_2.get())
                 .addItems(Items.CRT_PSD_DOOR_1.get())
                 .addItems(Items.CRT_PSD_GLASS_1.get())
-                .addItems(Items.CRT_PSD_GLASS_END_1.get())
-                .addItems(Items.CRT_PSD_TOP_1.get());
+                .addItems(Items.CRT_PSD_GLASS_END_1.get());
+//                .addItems(Items.CRT_PSD_TOP_1.get());
 
         COMMON_BUILDING_Items = FilterBuilder.registerFilter(ItemsGroup.CITY_BUILDING_BLOCKS, Text.translatable("FiltersGroup.nanbin.common_building_blocks"), () -> new ItemStack(Items.NANBIN_BLUE_BLOCK.get()))
                 .addItems(Items.BUS_TICKET_PROCESSOR.get())

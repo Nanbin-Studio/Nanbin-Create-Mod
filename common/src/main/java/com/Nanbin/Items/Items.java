@@ -50,7 +50,7 @@ public class Items {
     public static final RegistrySupplier<Item> CRT_PSD_DOOR_1 = ITEMS.register("crt_psd_door_1", () -> new ItemCRTPSD1(Blocks.CRT_PSD_DOOR_1.get(), new Item.Settings().group(ItemsGroup.CRT), true));
     public static final RegistrySupplier<Item> CRT_PSD_GLASS_1 = ITEMS.register("crt_psd_glass_1", () -> new ItemCRTPSD1(Blocks.CRT_PSD_GLASS_1.get(), new Item.Settings().group(ItemsGroup.CRT), false));
     public static final RegistrySupplier<Item> CRT_PSD_GLASS_END_1 = ITEMS.register("crt_psd_glass_end_1", () -> new ItemCRTPSD1(Blocks.CRT_PSD_GLASS_END_1.get(), new Item.Settings().group(ItemsGroup.CRT), false));
-    public static final RegistrySupplier<Item> CRT_PSD_TOP_1 = ITEMS.register("crt_psd_top_1", () -> new BlockItem(Blocks.CRT_PSD_TOP_1.get(), new Item.Settings().group(ItemsGroup.CRT)));
+//    public static final RegistrySupplier<Item> CRT_PSD_TOP_1 = ITEMS.register("crt_psd_top_1", () -> new BlockItem(Blocks.CRT_PSD_TOP_1.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_APG_CAB_DOOR_OLD = ITEMS.register("crt_apg_cab_door_old", () -> new BlockItem(Blocks.CRT_APG_CAB_DOOR_OLD.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_APG_CAB_FENCE_OLD = ITEMS.register("crt_apg_cab_fence_old", () -> new BlockItem(Blocks.CRT_APG_CAB_FENCE_OLD.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_APG_CAB_FENCE_OLD_CONNECT = ITEMS.register("crt_apg_cab_fence_old_connect", () -> new BlockItem(Blocks.CRT_APG_CAB_FENCE_OLD_CONNECT.get(), new Item.Settings().group(ItemsGroup.CRT)));
