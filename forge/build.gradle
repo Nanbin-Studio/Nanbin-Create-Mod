@@ -38,7 +38,8 @@ dependencies {
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
     shadowBundle project(path: ':common', configuration: 'transformProductionForge')
-    modImplementation "maven.modrinth:minecraft-transit-railway:FORGE-1.19.2-3.2.2-hotfix-1"
+    //modImplementation "maven.modrinth:minecraft-transit-railway:FORGE-1.19.2-3.2.2-hotfix-1"
+    modImplementation files(rootProject.file("libs/MTR-forge-1.19.2-3.6.6.1.jar"))
     implementation("ziyue.filters:filters-forge:1.0.0+1.19.2") {exclude(group: "net.minecraftforge")}
     // Nashorn JS 引擎（JS 告示牌脚本执行）；打入 jar 以支持分发
     compileOnly("org.openjdk.nashorn:nashorn-core:15.4")

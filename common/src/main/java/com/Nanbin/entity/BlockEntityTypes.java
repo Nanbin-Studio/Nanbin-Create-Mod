@@ -45,7 +45,7 @@ public class BlockEntityTypes {
     public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_11_ODD = BLOCK_ENTITY.register("crt_railway_sign_11_odd", () -> BlockEntityType.Builder.create((pos, state) -> new BlockCRTRailwaySign.BlockEntityCRTRailwaySign(11, true, pos, state), Blocks.CRT_RAILWAY_SIGN_11_ODD.get()).build(null));
 
     // ---- CRT 导视墙（墙挂式导视牌）方块实体 ----
-    public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_WALL_1 = BLOCK_ENTITY.register("crt_railway_sign_wall_1", () -> BlockEntityType.Builder.create(BlockCRTRailwaySignWall1.BlockEntity::new, Blocks.CRT_RAILWAY_SIGN_WALL_1.get(), Blocks.CRT_RAILWAY_SIGN_WALL_2.get()).build(null));
+    public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_WALL_1 = BLOCK_ENTITY.register("crt_railway_sign_wall_1", () -> BlockEntityType.Builder.create(BlockCRTRailwaySignWall1.BlockEntity::new, Blocks.CRT_RAILWAY_SIGN_WALL_1.get()).build(null));
     public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_WALL_2 = BLOCK_ENTITY.register("crt_railway_sign_wall_2", () -> BlockEntityType.Builder.create(BlockCRTRailwaySignWall2.BlockEntity::new, Blocks.CRT_RAILWAY_SIGN_WALL_2.get()).build(null));
 
     /** 按长度与奇偶性返回 CRT 铁路告示牌方块实体类型。 */

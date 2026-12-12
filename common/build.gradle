@@ -18,9 +18,9 @@ dependencies {
     modImplementation "dev.architectury:architectury:$rootProject.architectury_api_version"
 
     // Minecraft Transit Railway (MTR), referenced by com.Nanbin.mapping and org.mtr.mapping.
-    // Kept in sync with the dependency declared in fabric/build.gradle so the common module
-    // has access to the MTR classes at compile time.
-    modImplementation "maven.modrinth:minecraft-transit-railway:FABRIC-1.19.2-3.2.2-hotfix-1"
+    // 与 fabric/forge 模块一致，直接用本地 jar（1.19.2-3.6.6.1），
+    // 这样编译期的 mtr.Keys.MOD_VERSION 与运行期一致。
+    modImplementation files(rootProject.file("libs/MTR-fabric-1.19.2-3.6.6.1.jar"))
     modApi("ziyue.filters:filters-fabric:1.0.0+1.19.2") {exclude(group: "net.fabricmc")}
     compileOnly("org.openjdk.nashorn:nashorn-core:15.4")
 }

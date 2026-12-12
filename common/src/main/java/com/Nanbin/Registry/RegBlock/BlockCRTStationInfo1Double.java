@@ -110,43 +110,16 @@ public class BlockCRTStationInfo1Double extends BlockDirectionalMapper implement
 		world.updateNeighbors(startPos, Blocks.AIR);
 	}
 
+	/**
+	 * 联动破坏：任意一格被替换（玩家挖掉、爆炸、活塞、/setblock 等）时清掉整块 3 格宽 × 3 格高结构。
+	 * 与单面版共用 {@link BlockCRTStationInfo1#dissolveStructure}，只按「同款方块」判定，不会误伤单面版。
+	 */
 	@Override
-	public void onBreak(World world, BlockPos pos, BlockState state, PlayerEntity player) {
-		final Direction direction = IBlock.getStatePropertySafe(state, FACING);
-		final Direction right = direction.rotateYClockwise();
-		final IBlock.EnumSide side = IBlock.getStatePropertySafe(state, SIDE_EXTENDED);
-		final DoubleBlockHalf half = IBlock.getStatePropertySafe(state, HALF);
-		final BlockPos bottomLeftPos = findBottomLeftPosition(world, pos, direction, side, half);
-		if (bottomLeftPos != null) {
-			for (int y = 0; y < 3; y++) {
-				for (int x = 0; x < 3; x++) {
-					final BlockPos breakPos = bottomLeftPos.up(y).offset(right, x);
-					if (!breakPos.equals(pos) && world.getBlockState(breakPos).getBlock() instanceof BlockCRTStationInfo1Double) {
-						world.setBlockState(breakPos, Blocks.AIR.getDefaultState(), 3);
-					}
-				}
-			}
+	public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState newState, boolean moved) {
+		if (!world.isClient && !moved && !state.isOf(newState.getBlock())) {
+			BlockCRTStationInfo1.dissolveStructure(world, pos, state);
 		}
-		super.onBreak(world, pos, state, player);
-	}
-
-	/** 沿竖直方向回溯到结构最下层的对应方块位置。 */
-	private static BlockPos findBottomLeftPosition(World world, BlockPos pos, Direction facing, IBlock.EnumSide side, DoubleBlockHalf half) {
-		final Direction left = facing.rotateYCounterclockwise();
-		BlockPos basePos = pos;
-		if (side == IBlock.EnumSide.MIDDLE) {
-			basePos = pos.offset(left, 1);
-		} else if (side == IBlock.EnumSide.RIGHT) {
-			basePos = pos.offset(left, 2);
-		}
-		while (basePos.getY() > 0) {
-			final BlockPos belowPos = basePos.down();
-			if (!(world.getBlockState(belowPos).getBlock() instanceof BlockCRTStationInfo1Double)) {
-				return basePos;
-			}
-			basePos = belowPos;
-		}
-		return basePos;
+		super.onStateReplaced(state, world, pos, newState, moved);
 	}
 
 	@Override
@@ -377,13 +350,9 @@ public class BlockCRTStationInfo1Double extends BlockDirectionalMapper implement
 		}
 
 		private void forEachStructurePos(Consumer<BlockPos> action) {
+			// 左下角用与单面版相同的 HALF 定位，两屏上下叠放时不会串到另一屏
+			final BlockPos basePos = BlockCRTStationInfo1.findStructureBase(getWorld(), getPos(), getCachedState());
 			final Direction facing = IBlock.getStatePropertySafe(getCachedState(), FACING);
-			final Direction left = facing.rotateYCounterclockwise();
-			final IBlock.EnumSide side = IBlock.getStatePropertySafe(getCachedState(), SIDE_EXTENDED);
-			BlockPos basePos = getPos().offset(left, side == IBlock.EnumSide.MIDDLE ? 1 : side == IBlock.EnumSide.RIGHT ? 2 : 0);
-			while (basePos.getY() > 0 && getWorld().getBlockState(basePos.down()).getBlock() instanceof BlockCRTStationInfo1Double) {
-				basePos = basePos.down();
-			}
 			final Direction right = facing.rotateYClockwise();
 			for (int y = 0; y < 3; y++) {
 				for (int x = 0; x < 3; x++) {

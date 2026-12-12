@@ -88,8 +88,16 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 		return state.getBlock() instanceof BlockCRTRailwaySignWall1;
 	}
 
-	public static boolean isConnected(BlockState state, Direction facing) {
-		return isWallSign(state) && IBlock.getStatePropertySafe(state, FACING) == facing;
+	/**
+	 * 是否属于同一款墙挂牌。{@link BlockCRTRailwaySignWall2} 继承自 1，单靠 {@code instanceof}
+	 * 会让两款牌连成一整条（数据/连接/渲染互相串），因此连接判定必须比对具体方块。
+	 */
+	public static boolean isSameFamily(BlockState state, BlockState reference) {
+		return isWallSign(state) && state.getBlock() == reference.getBlock();
+	}
+
+	public static boolean isConnected(BlockState state, BlockState reference, Direction facing) {
+		return isSameFamily(state, reference) && IBlock.getStatePropertySafe(state, FACING) == facing;
 	}
 
 	@Nullable
@@ -107,7 +115,7 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 		BlockPos start = pos;
 		for (int i = 0; i < MAX_RUN; i++) {
 			final BlockPos next = start.offset(leftDirection(facing));
-			if (!isConnected(world.getBlockState(next), facing)) {
+			if (!isConnected(world.getBlockState(next), state, facing)) {
 				return start;
 			}
 			start = next;
@@ -125,7 +133,7 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 		final Direction facing = IBlock.getStatePropertySafe(startState, FACING);
 		for (int i = 0; i < MAX_RUN; i++) {
 			final BlockPos pos = start.offset(rightDirection(facing), i);
-			if (!isConnected(world.getBlockState(pos), facing)) {
+			if (!isConnected(world.getBlockState(pos), startState, facing)) {
 				break;
 			}
 			positions.add(pos);
@@ -135,8 +143,8 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 
 	private static BlockState withConnections(BlockView world, BlockPos pos, BlockState state) {
 		final Direction facing = IBlock.getStatePropertySafe(state, FACING);
-		final boolean left = isConnected(world.getBlockState(pos.offset(leftDirection(facing))), facing);
-		final boolean right = isConnected(world.getBlockState(pos.offset(rightDirection(facing))), facing);
+		final boolean left = isConnected(world.getBlockState(pos.offset(leftDirection(facing))), state, facing);
+		final boolean right = isConnected(world.getBlockState(pos.offset(rightDirection(facing))), state, facing);
 		return state.with(LEFT, left).with(RIGHT, right);
 	}
 
@@ -161,10 +169,13 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 			return;
 		}
 		// 新方块继承相邻牌面的数据选择，避免中途加长后整块牌丢线路/车站数据。
+		// 只继承同款墙挂牌：1/2 两款相邻时不能互相串数据。
 		final Direction facing = IBlock.getStatePropertySafe(state, FACING);
-		BlockEntity source = getBlockEntity(world, pos.offset(leftDirection(facing)));
-		if (source == null) {
-			source = getBlockEntity(world, pos.offset(rightDirection(facing)));
+		final BlockPos leftPos = pos.offset(leftDirection(facing));
+		final BlockPos rightPos = pos.offset(rightDirection(facing));
+		BlockEntity source = isSameFamily(world.getBlockState(leftPos), state) ? getBlockEntity(world, leftPos) : null;
+		if (source == null && isSameFamily(world.getBlockState(rightPos), state)) {
+			source = getBlockEntity(world, rightPos);
 		}
 		final BlockEntity entity = getBlockEntity(world, pos);
 		if (entity != null && source != null) {

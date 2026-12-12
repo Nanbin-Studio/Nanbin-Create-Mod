@@ -207,6 +207,7 @@
   "gui.nanbin.js_data.no_data": "利用可能なデータがありません：表示牌を駅内に置き、駅にホーム・路線・出口が設定されているか確認してください",
   "gui.nanbin.config.title": "設定",
   "gui.nanbin.config.route_map": "路線図を全体上書き",
+  "gui.nanbin.config.route_map.apply": "適用",
   "gui.nanbin.config.homepage": "モッドホームページ",
   "gui.nanbin.config.contributors": "コントリビューター",
   "gui.nanbin.custom_text.title": "カスタムテキスト",

@@ -22,9 +22,8 @@ public class CustomFontTextureCache {
 	public static final CustomFontTextureCache instance = new CustomFontTextureCache();
 
 	public enum FontType {
-		ALIBABA("Alibaba PuHuiTi", "/assets/nanbin/font/alibabapuhuiti_regular.ttf"),
 		SOURCE_HAN("Source Han Sans SC Bold", "/assets/nanbin/font/sourcehansanssc_bold.otf"),
-		SOURCE_SANS_3("Source Sans 3", "/assets/nanbin/font/sourcesans3_regular.otf"),
+		SOURCE_SANS_3("Source Sans 3", "/assets/nanbin/font/sourcesans3_regular.ttf"),
 		SOURCE_HAN_REGULAR("Source Han Sans HW SC Regular", "/assets/nanbin/font/sourcehansanshwsc_regular.otf"),
 		SOURCE_HAN_BOLD("Source Han Sans SC Bold", "/assets/nanbin/font/sourcehansanssc_bold.otf"),
 		SOURCE_SANS_REGULAR("Source Sans 3 Regular", "/assets/nanbin/font/sourcesans3_regular.ttf"),
@@ -70,10 +69,11 @@ public class CustomFontTextureCache {
 		}
 	}
 
-	public FontType selectedFont = FontType.ALIBABA;
+	public FontType selectedFont = FontType.SOURCE_HAN_REGULAR;
 	public int fontSize = 48;
 
 	private final Map<FontType, Font> rawFonts = new HashMap<>();
+	private final java.util.Set<FontType> failedFonts = java.util.EnumSet.noneOf(FontType.class);
 	private final Map<String, Identifier> doorNumberPlateCache = new HashMap<>();
 	private final Map<String, Identifier> psdStationSignCache = new HashMap<>();
 	private final Map<String, Identifier> fasciaLineMapCache = new HashMap<>();
@@ -246,10 +246,30 @@ public class CustomFontTextureCache {
 	}
 
 	private Font getRawFont(FontType fontType) {
-		Font rawFont = rawFonts.get(fontType);
+		final Font cached = rawFonts.get(fontType);
+		if (cached != null) {
+			return cached;
+		}
+		if (failedFonts.contains(fontType)) {
+			return null;
+		}
+		Font rawFont = loadFont(fontType);
 		if (rawFont == null) {
-			rawFont = loadFont(fontType);
-			if (rawFont != null) rawFonts.put(fontType, rawFont);
+			// 字体文件缺失时的兜底：改用同族已随包提供的字体，避免整张贴图静默变成空白。
+			final FontType fallback = fontType.isCjkFont() ? FontType.SOURCE_HAN_REGULAR : FontType.SOURCE_SANS_REGULAR;
+			if (fallback != fontType) {
+				rawFont = loadFont(fallback);
+				if (rawFont != null) {
+					LOGGER.warn("Font [{}] missing, falling back to {}", fontType.name(), fallback.name());
+				}
+			}
+			if (rawFont == null) {
+				// 连兜底都没有：记住失败，避免每帧重复读盘 + 刷屏日志
+				failedFonts.add(fontType);
+			}
+		}
+		if (rawFont != null) {
+			rawFonts.put(fontType, rawFont);
 		}
 		return rawFont;
 	}
@@ -328,6 +348,7 @@ public class CustomFontTextureCache {
 		fittedTextureCache.clear();
 		solidColorCache.clear();
 		rawFonts.clear();
+		failedFonts.clear();
 	}
 
 	public void clearFittedTextureCache() {

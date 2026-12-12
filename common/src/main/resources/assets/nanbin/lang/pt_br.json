@@ -207,6 +207,7 @@
   "gui.nanbin.js_data.no_data": "Nenhum dado disponível - coloque a placa dentro de uma estação e verifique se ela tem plataformas, linhas e saídas",
   "gui.nanbin.config.title": "Configurações",
   "gui.nanbin.config.route_map": "Substituição global do mapa da linha",
+  "gui.nanbin.config.route_map.apply": "Aplicar",
   "gui.nanbin.config.homepage": "Página inicial do mod",
   "gui.nanbin.config.contributors": "Colaboradores",
   "gui.nanbin.custom_text.title": "Texto personalizado",

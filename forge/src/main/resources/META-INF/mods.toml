@@ -37,7 +37,7 @@ side = "BOTH"
 [[dependencies.nanbin]]
 modId = "mtr"
 mandatory = true
-versionRange = "[,4.0.0)"
+versionRange = "[1.19.2-3.6.6.1,4.0.0)"
 ordering = "AFTER"
 side = "BOTH"
 

@@ -35,7 +35,8 @@ dependencies {
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
     shadowBundle project(path: ':common', configuration: 'transformProductionFabric')
-    modImplementation "maven.modrinth:minecraft-transit-railway:FABRIC-1.19.2-3.2.2-hotfix-1"
+    //modImplementation "maven.modrinth:minecraft-transit-railway:FABRIC-1.19.2-3.2.2-hotfix-1"
+    modImplementation files(rootProject.file("libs/MTR-fabric-1.19.2-3.6.6.1.jar"))
     modImplementation "com.terraformersmc:modmenu:4.2.0-beta.2"
     modApi("ziyue.filters:filters-fabric:1.0.0+1.19.2") {exclude(group: "net.fabricmc")}
     // Nashorn JS 引擎（JS 告示牌脚本执行）；打入 jar 以支持分发

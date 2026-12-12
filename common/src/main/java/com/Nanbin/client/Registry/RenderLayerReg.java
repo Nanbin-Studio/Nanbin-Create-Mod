@@ -45,6 +45,7 @@ public class RenderLayerReg {
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_FENCE_LIFT_TIPS_1.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_LIFT_TIPS_3.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_LIFT_TIPS_2.get());
+        RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_PSD_TOP_1.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_PSD_TOP.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_PSD_TOP_CONNECT.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.BUS_TICKET_PROCESSOR.get());

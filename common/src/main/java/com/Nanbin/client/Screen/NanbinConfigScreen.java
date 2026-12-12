@@ -53,7 +53,8 @@ public class NanbinConfigScreen extends NanbinUIScreen {
         // 左侧名称、右侧文本框
         routeMapUrlField = addTextField(Text.translatable("gui.nanbin.config.route_map"),
                         NanbinClientConfig.getRouteMapUrl(), ROUTE_MAP_URL_MAX_LENGTH)
-                .setSuggestion(ROUTE_MAP_URL_SUGGESTION);
+                .setSuggestion(ROUTE_MAP_URL_SUGGESTION)
+                .setButton(Text.translatable("gui.nanbin.config.route_map.apply"), this::applyRouteMapUrl);
 
         addComponent(new NanbinUISelectButtonItem(Text.translatable("gui.nanbin.config.dark_mode"),
                 NanbinClientConfig::isDarkMode, this::toggleDarkMode));
@@ -107,6 +108,16 @@ public class NanbinConfigScreen extends NanbinUIScreen {
         if (url.equals(NanbinClientConfig.getRouteMapUrl())) {
             return;
         }
+        NanbinClientConfig.setRouteMapUrl(url);
+        RouteMapOverride.apply(url);
+    }
+
+    /** 「应用」按钮：不等关闭界面，立刻保存并重新拉取线路图。 */
+    private void applyRouteMapUrl() {
+        if (routeMapUrlField == null) {
+            return;
+        }
+        final String url = routeMapUrlField.getText().trim();
         NanbinClientConfig.setRouteMapUrl(url);
         RouteMapOverride.apply(url);
     }

@@ -207,6 +207,7 @@
   "gui.nanbin.js_data.no_data": "No data available - place the sign inside a station and make sure it has platforms, routes and exits",
   "gui.nanbin.config.title": "Config",
   "gui.nanbin.config.route_map": "Route Map Override",
+  "gui.nanbin.config.route_map.apply": "Apply",
   "gui.nanbin.config.homepage": "Mod Homepage",
   "gui.nanbin.config.contributors": "Contributors",
   "gui.nanbin.custom_text.title": "Custom Text",

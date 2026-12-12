@@ -38,7 +38,7 @@
     "architectury": ">=1.26.37",
     "fabric-api": "*",
     "filters": ">=1.0.0",
-    "mtr": "<4.0.0"
+    "mtr": "<4.0.0 >=1.19.2-3.6.6.1"
   },
   "suggests": {
     "another-mod": "*"

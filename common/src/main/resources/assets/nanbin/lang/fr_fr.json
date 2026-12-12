@@ -207,6 +207,7 @@
   "gui.nanbin.js_data.no_data": "Aucune donnée disponible : placez le panneau dans une gare et vérifiez qu'elle possède des quais, des lignes et des sorties",
   "gui.nanbin.config.title": "Configuration",
   "gui.nanbin.config.route_map": "Remplacement global du plan de ligne",
+  "gui.nanbin.config.route_map.apply": "Appliquer",
   "gui.nanbin.config.homepage": "Page d'accueil du mod",
   "gui.nanbin.config.contributors": "Contributeurs",
   "gui.nanbin.custom_text.title": "Texte personnalisé",

@@ -111,44 +111,85 @@ public class BlockCRTStationInfo1 extends BlockDirectionalMapper implements Enti
 		world.updateNeighbors(startPos, Blocks.AIR);
 	}
 
+	/**
+	 * 联动破坏：任意一格被替换（玩家挖掉、爆炸、活塞、/setblock 等）时清掉整块 3 格宽 × 3 格高结构。
+	 *
+	 * <p>不能只靠 {@code onBreak}：Forge 1.19.2 的玩家破坏流程只调 {@code onDestroyedByPlayer} /
+	 * {@code onBroken}，根本不调 {@code Block.onBreak}；{@code onStateReplaced} 在 Fabric / Forge
+	 * 以及所有替换途径下都会触发（服务端）。</p>
+	 */
 	@Override
-	public void onBreak(World world, BlockPos pos, BlockState state, PlayerEntity player) {
-		final Direction direction = IBlock.getStatePropertySafe(state, FACING);
-		final Direction right = direction.rotateYClockwise();
-		final IBlock.EnumSide side = IBlock.getStatePropertySafe(state, SIDE_EXTENDED);
-		final DoubleBlockHalf half = IBlock.getStatePropertySafe(state, HALF);
-		final BlockPos bottomLeftPos = findBottomLeftPosition(world, pos, direction, side, half);
-		if (bottomLeftPos != null) {
-			for (int y = 0; y < 3; y++) {
-				for (int x = 0; x < 3; x++) {
-					final BlockPos breakPos = bottomLeftPos.up(y).offset(right, x);
-					if (!breakPos.equals(pos) && world.getBlockState(breakPos).getBlock() instanceof BlockCRTStationInfo1) {
-						world.setBlockState(breakPos, Blocks.AIR.getDefaultState(), 3);
-					}
-				}
-			}
+	public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState newState, boolean moved) {
+		if (!world.isClient && !moved && !state.isOf(newState.getBlock())) {
+			dissolveStructure(world, pos, state);
 		}
-		super.onBreak(world, pos, state, player);
+		super.onStateReplaced(state, world, pos, newState, moved);
 	}
 
-	/** 沿竖直方向回溯到结构最下层的对应方块位置。 */
-	private static BlockPos findBottomLeftPosition(World world, BlockPos pos, Direction facing, IBlock.EnumSide side, DoubleBlockHalf half) {
-		final Direction left = facing.rotateYCounterclockwise();
-		BlockPos basePos = pos;
-		if (side == IBlock.EnumSide.MIDDLE) {
-			basePos = pos.offset(left, 1);
-		} else if (side == IBlock.EnumSide.RIGHT) {
-			basePos = pos.offset(left, 2);
+	/** 拆掉整块结构里除当前格以外的所有方块；带重入保护，避免拆格触发的 onStateReplaced 递归。 */
+	public static void dissolveStructure(World world, BlockPos pos, BlockState state) {
+		if (dissolving) {
+			return;
 		}
-		while (basePos.getY() > 0) {
-			final BlockPos belowPos = basePos.down();
-			if (!(world.getBlockState(belowPos).getBlock() instanceof BlockCRTStationInfo1)) {
-				return basePos;
+		dissolving = true;
+		try {
+			final Block block = state.getBlock();
+			final BlockPos basePos = findStructureBase(world, pos, state);
+			final Direction right = IBlock.getStatePropertySafe(state, FACING).rotateYClockwise();
+			for (int y = 0; y < 3; y++) {
+				for (int x = 0; x < 3; x++) {
+					final BlockPos target = basePos.up(y).offset(right, x);
+					if (target.equals(pos) || world.getBlockState(target).getBlock() != block) {
+						continue;
+					}
+					// 只通知客户端，不做形状更新：拆除途中不会被邻居更新改写成别的状态
+					world.setBlockState(target, Blocks.AIR.getDefaultState(), Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+				}
 			}
-			basePos = belowPos;
+		} finally {
+			dissolving = false;
 		}
-		return basePos;
 	}
+
+	/**
+	 * 由任意一格求出整块屏的左下角（渲染、数据同步、联动破坏共用）。
+	 * 3 格高固定为「2 行 LOWER + 1 行 UPPER」，只凭 HALF 就能定位底行，
+	 * 不会像「一直向下找同类方块」那样在两屏上下叠放时穿到下面那一屏去。
+	 */
+	public static BlockPos findStructureBase(World world, BlockPos pos, BlockState state) {
+		final Direction left = IBlock.getStatePropertySafe(state, FACING).rotateYCounterclockwise();
+		final IBlock.EnumSide side = IBlock.getStatePropertySafe(state, SIDE_EXTENDED);
+		final int leftOffset = side == IBlock.EnumSide.MIDDLE ? 1 : side == IBlock.EnumSide.RIGHT ? 2 : 0;
+		return findColumnBottom(world, pos, state, state.getBlock()).offset(left, leftOffset);
+	}
+
+	private static BlockPos findColumnBottom(World world, BlockPos pos, BlockState state, Block block) {
+		final DoubleBlockHalf half = IBlock.getStatePropertySafe(state, HALF);
+		final BlockPos basePos;
+		if (half == DoubleBlockHalf.UPPER) {
+			basePos = pos.down(2);
+		} else {
+			final BlockState above = world.getBlockState(pos.up());
+			// 上方还是 LOWER：本格就是底行；否则本格是中间行。
+			basePos = above.getBlock() == block && IBlock.getStatePropertySafe(above, HALF) == DoubleBlockHalf.LOWER ? pos : pos.down();
+		}
+		// basePos 可能就是正在被拆掉的那一格（破坏流程里它已经变成空气），这种情况也是对的
+		if (basePos.equals(pos) || world.getBlockState(basePos).getBlock() == block) {
+			return basePos;
+		}
+		// 结构已被部分破坏（例如爆炸只炸掉一层）：退回到最多向下 2 格
+		BlockPos candidate = pos;
+		for (int i = 0; i < 2; i++) {
+			final BlockPos down = candidate.down();
+			if (world.getBlockState(down).getBlock() != block) {
+				break;
+			}
+			candidate = down;
+		}
+		return candidate;
+	}
+
+	private static boolean dissolving = false;
 
 	@Override
 	public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
@@ -427,18 +468,7 @@ public class BlockCRTStationInfo1 extends BlockDirectionalMapper implements Enti
 		}
 
 		private BlockPos findBottomLeftPosition() {
-			final Direction facing = IBlock.getStatePropertySafe(getCachedState(), FACING);
-			final Direction left = facing.rotateYCounterclockwise();
-			final IBlock.EnumSide side = IBlock.getStatePropertySafe(getCachedState(), SIDE_EXTENDED);
-			BlockPos basePos = getPos().offset(left, side == IBlock.EnumSide.MIDDLE ? 1 : side == IBlock.EnumSide.RIGHT ? 2 : 0);
-			while (basePos.getY() > 0) {
-				final BlockPos belowPos = basePos.down();
-				if (!(getWorld().getBlockState(belowPos).getBlock() instanceof BlockCRTStationInfo1)) {
-					return basePos;
-				}
-				basePos = belowPos;
-			}
-			return basePos;
+			return findStructureBase(getWorld(), getPos(), getCachedState());
 		}
 
 		@Override

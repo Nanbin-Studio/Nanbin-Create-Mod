@@ -19,6 +19,8 @@ public class BlockEntityRender {
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTAPGDoor1.BlockEntity>) BlockEntityTypes.CRT_APG_DOOR_1.get(), RenderCRTAPGDoor1::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTAPGDoor2.BlockEntity>) BlockEntityTypes.CRT_APG_DOOR_2.get(), RenderCRTAPGDoor2::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTPSDDoor1.BlockEntity>) BlockEntityTypes.CRT_PSD_DOOR_1.get(), ctx -> new RenderPSDAPGDoor<>(ctx.getRenderDispatcher(), 0));
+        // CRT 第一代屏蔽门吊板：吊板自身承载站牌/线路图，必须先注册才会被调用
+        BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTPSDTop1.BlockEntity>) BlockEntityTypes.CRT_PSD_TOP_1.get(), RenderCRTPSDTop1::new);
 
         // CRT 导视墙（墙挂式导视牌）
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTRailwaySignWall1.BlockEntity>) BlockEntityTypes.CRT_RAILWAY_SIGN_WALL_1.get(), RenderCRTRailwaySignWall1::new);
