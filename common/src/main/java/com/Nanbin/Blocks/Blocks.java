@@ -31,6 +31,7 @@ import com.Nanbin.Registry.RegBlock.BlockCRTTicketBarrier2;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketBarrier3;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketMachine1;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketDisplay1;
+import com.Nanbin.Registry.RegBlock.BlockCRTTicketDisplayPole;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketMachine2;
 import com.Nanbin.Registry.RegBlock.BlockCeiling;
 import com.Nanbin.Registry.RegBlock.BlockCeilingLight;
@@ -179,6 +180,7 @@ public class Blocks {
 	public static final ObjectHolder<Block> NRT_TICKET_1_EXIT;
 	public static final ObjectHolder<Block> CRT_TICKET_MACHINE_1;
 	public static final ObjectHolder<Block> CRT_TICKET_DISPLAY_1;
+	public static final ObjectHolder<Block> CRT_TICKET_DISPLAY_POLE;
 	public static final ObjectHolder<Block> CRT_TICKET_MACHINE_2;
 	public static final ObjectHolder<Block> ORDINARY_PSD_CAB_DOOR;
 	public static final ObjectHolder<Block> CRT_PSD_CAB_DOOR;
@@ -332,6 +334,7 @@ public class Blocks {
 		NRT_TICKET_1_EXIT = item("nrt_barrier_exit_1", settings -> new BlockNRTTicketBarrier1(settings, false), ItemsGroup.NRT);
 		CRT_TICKET_MACHINE_1 = item("crt_ticket_machine_1", settings -> new BlockCRTTicketMachine1(settings.nonOpaque()), ItemsGroup.CRT);
 		CRT_TICKET_DISPLAY_1 = item("crt_ticket_display_1", settings -> new BlockCRTTicketDisplay1(settings), ItemsGroup.CRT);
+		CRT_TICKET_DISPLAY_POLE = item("crt_ticket_display_pole", settings -> new BlockCRTTicketDisplayPole(settings.nonOpaque()), ItemsGroup.CRT);
 		CRT_TICKET_MACHINE_2 = item("crt_ticket_machine_2", settings -> new BlockCRTTicketMachine2(settings.nonOpaque()), ItemsGroup.CRT);
 		BUS_TICKET_PROCESSOR = item("bus_ticket_processor", settings -> new BlockBusTicketProcessor(settings), ItemsGroup.CITY_BUILDING_BLOCKS);
 		ORDINARY_PSD_CAB_DOOR = item("ordinary_psd_cab_door", settings -> new BlockOrdinaryPSDCabDoor(settings), ItemsGroup.USING_STATION_BUILDING_BLOCKS);

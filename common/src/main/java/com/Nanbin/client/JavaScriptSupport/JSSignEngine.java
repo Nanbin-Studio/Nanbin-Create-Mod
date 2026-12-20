@@ -208,7 +208,6 @@ public final class JSSignEngine {
 			final Object factory = factoryClass.getDeclaredConstructor().newInstance();
 			// --language=es6：开启 const/let/箭头函数/class 等现代语法（Nashorn 15.4 默认仅 ES5）
 			final ScriptEngine engine = (ScriptEngine) factoryClass.getMethod("getScriptEngine", String[].class).invoke(factory, (Object) new String[]{"--language=es6"});
-			Init.LOGGER.info("Nashorn engine created via NashornScriptEngineFactory (ES6)");
 			return engine;
 		} catch (Exception e) {
 			Init.LOGGER.warn("Failed to create Nashorn engine via factory", e);

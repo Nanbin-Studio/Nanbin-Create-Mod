@@ -161,8 +161,6 @@ public class BlockEntityTypes {
 			return;
 		}
 		mtrSignTypesPatched = true;
-		int patched = 0;
-		int failed = 0;
 		for (int length = 3; length <= 11; length++) {
 			for (final boolean isOdd : new boolean[]{false, true}) {
 				final ObjectHolder<Block> block = getRailwaySignBlock(length, isOdd);
@@ -175,16 +173,10 @@ public class BlockEntityTypes {
 				addBlockToType(typeObject, blockObject);
 				// 直接问一次原版：这个类型现在是否接受这个方块？
 				// 这正是 NeoForge 在 BlockEntity 构造函数里做的校验，校验不过就会崩客户端。
-				if (typeObject.supports(blockObject.getDefaultState())) {
-					patched++;
-				} else {
-					failed++;
+				if (!typeObject.supports(blockObject.getDefaultState())) {
 					Init.LOGGER.error("MTR 的 {} 仍然不接受 CRT 方块 {}，放置该告示牌会在 NeoForge 上崩溃", typeObject, blockObject);
 				}
 			}
-		}
-		if (failed == 0) {
-			Init.LOGGER.info("MTR 告示牌类型兼容性检查通过（{}/{}）", patched, patched);
 		}
 	}
 

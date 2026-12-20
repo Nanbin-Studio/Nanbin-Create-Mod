@@ -35,11 +35,8 @@ public final class Init {
 	public static final String MOD_ID = "nanbin";
 	public static final String MOD_NAME = "Nanbin Create Mod";
 	public static final Logger LOGGER = LogManager.getLogger(MOD_NAME);
-	/** 构建版本号：由构建脚本从 gradle.properties 写入 classpath:nanbin_version.properties。 */
 	public static final String BUILD_VERSION = readBuildVersion();
-	/** 主版本（如 3.1）；南滨扩展会引用这个字段。 */
 	public static final String VERSION = versionPart(BUILD_VERSION, 2);
-	/** 构建序号（如 361205，已去掉 -hotfix 之类的限定符）；南滨扩展会引用这个字段。 */
 	public static final String VERSION_DATA = versionPart(BUILD_VERSION, 3);
 	public static boolean IS_TEST_VERSION = true;   //未发布版本特殊标记
 	public static final String DESIGNED_MTR_VERSION = Keys.MOD_VERSION;

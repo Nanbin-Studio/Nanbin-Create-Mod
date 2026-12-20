@@ -129,7 +129,7 @@ public final class CRTSignRegistry {
 			Init.LOGGER.error("Failed to load CRT sign add-on packs", e);
 		}
 
-		Init.LOGGER.info("Loaded CRT sign metadata: {} ids ({} enabled for CRT signage, {} add-on ids)",
+		Init.LOGGER.debug("Loaded CRT sign metadata: {} ids ({} enabled for CRT signage, {} add-on ids)",
 				WHITELISTS.size(), countCrtSigns(), JSON_IDS.size());
 	}
 

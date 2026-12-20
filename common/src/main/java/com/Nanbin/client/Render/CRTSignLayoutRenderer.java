@@ -92,8 +92,6 @@ public final class CRTSignLayoutRenderer {
 			for (final CRTSignLayout.Row row : layout.rows) {
 				elements += row.elements.size();
 			}
-			com.Nanbin.Init.LOGGER.info("CRT world render {}: path={} elements={} baked={}",
-					cacheKey, CRTJsLayoutBake.isJsStyle(layout) ? "js-style" : "layout", elements, baked != null);
 		}
 		if (baked == null) {
 			com.Nanbin.Init.LOGGER.warn("CRT world render {}: bake returned null, drawing a flat plate instead", cacheKey);

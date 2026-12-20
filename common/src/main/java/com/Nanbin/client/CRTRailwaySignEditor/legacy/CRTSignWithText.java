@@ -84,7 +84,6 @@ public final class CRTSignWithText {
 		}
 		final CRTSignElement icon = createIconElement(signId, sign);
 		final CRTSignElement text = createTextElement(signId, sign);
-		logExpansion(signId, icon, text);
 		final List<CRTSignElement> elements = new ArrayList<>(text == null ? 1 : 2);
 		if (text != null && sign.getFlipCustomText()) {
 			// 旧渲染：flipCustomText 时文字画在贴图左侧
@@ -205,33 +204,6 @@ public final class CRTSignWithText {
 		}
 		text.bold = style != null && style.textBold;
 		return text;
-	}
-
-	/**
-	 * 「图标 + 文字」展开日志：每次 {@link #expand(String)} 只打一行（元素创建时触发，不随帧重复）。
-	 *
-	 * <pre>CRT sign-with-text expand id=nanbin_xxx iconPadding=0.1 textPadding=0.15 source=signs:nanbin_xxx</pre>
-	 *
-	 * <p>{@code legacy} 表示该段内边距仍是硬编码值（signs.json 没配），{@code none} 表示没有文字元素。</p>
-	 */
-	private static void logExpansion(String signId, CRTSignElement icon, @Nullable CRTSignElement text) {
-		final boolean iconConfigured = CRTSignPaddingConfig.signPadding(signId) != null;
-		final boolean textConfigured = !Float.isNaN(CRTSignPaddingConfig.textSignPadding());
-		com.Nanbin.Init.LOGGER.info("CRT sign-with-text expand id={} iconPadding={} textPadding={} source={}",
-				signId,
-				iconConfigured ? formatSides(icon) : "legacy",
-				text == null ? "none" : (textConfigured ? formatSides(text) : "legacy"),
-				iconConfigured ? "signs:" + signId : "legacy");
-	}
-
-	/** 四边内边距 → 日志文本：四边相同时写一个数，否则 {@code top/right/bottom/left}。 */
-	private static String formatSides(CRTSignElement element) {
-		if (element.paddingTop == element.paddingRight && element.paddingRight == element.paddingBottom
-				&& element.paddingBottom == element.paddingLeft) {
-			return Float.toString(element.paddingTop);
-		}
-		return element.paddingTop + "/" + element.paddingRight + "/" + element.paddingBottom + "/"
-				+ element.paddingLeft;
 	}
 
 	/** 与旧渲染 {@code RenderCRTRailwaySign.isLightBackground} 同一套亮度判断；未设底色按白底处理。 */

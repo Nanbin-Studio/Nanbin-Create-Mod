@@ -72,7 +72,7 @@ public final class JSSignTextureBaker {
 			final int size = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MAX_TEXTURE_SIZE);
 			if (size > 0) {
 				maxTextureSizeCache = size;
-				Init.LOGGER.info("GPU max texture size = {} px (sign plate bake is clamped to this)", size);
+				Init.LOGGER.debug("GPU max texture size = {} px (sign plate bake is clamped to this)", size);
 				return size;
 			}
 		} catch (Throwable t) {

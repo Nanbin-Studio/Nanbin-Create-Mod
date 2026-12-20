@@ -19,7 +19,6 @@ import com.Nanbin.signage.crt.CRTSignElement;
 import com.Nanbin.signage.crt.CRTSignElementType;
 import com.Nanbin.signage.crt.CRTSignHistory;
 import com.Nanbin.signage.crt.CRTSignLayout;
-import com.Nanbin.signage.crt.CRTSignPaddingConfig;
 import org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -2159,7 +2158,6 @@ public class CRTSignEditorScreen extends Screen implements CRTEditorWidgets.Focu
 			final List<CRTSignElement> expanded = CRTSignWithText.expand(item.iconId);
 			if (expanded != null) {
 				elements.addAll(expanded);
-				logCreatedElements(elements);
 				return elements;
 			}
 		}
@@ -2172,23 +2170,7 @@ public class CRTSignEditorScreen extends Screen implements CRTEditorWidgets.Focu
 			}
 			elements.add(element);
 		}
-		logCreatedElements(elements);
 		return elements;
-	}
-
-	/**
-	 * 新建元素日志（只在真正创建元素时打一次，不随帧刷屏）：
-	 * 用来确认 signs.json 的 {@code defaults} / {@code signs[].padding} 已被读到。
-	 *
-	 * <pre>CRT element created type=ICON icon=nanbin_arrow basePadding=0.1 source=signs:nanbin_arrow</pre>
-	 */
-	private static void logCreatedElements(List<CRTSignElement> elements) {
-		for (final CRTSignElement element : elements) {
-			final CRTSignPaddingConfig.Resolved resolved = CRTSignPaddingConfig.resolve(element.type, element.icon);
-			final String iconPart = element.type == CRTSignElementType.ICON ? " icon=" + element.icon : "";
-			com.Nanbin.Init.LOGGER.info("CRT element created type={}{} basePadding={} source={}",
-					element.type.id, iconPart, element.paddingBase, resolved.source);
-		}
 	}
 
 	/** 选中刚添加的元素（多元素时主选中为第一个），方便一次性拖动/调整。 */

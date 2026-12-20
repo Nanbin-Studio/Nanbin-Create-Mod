@@ -144,7 +144,7 @@ public final class RouteMapOverride {
 			restoreDefault();
 			return;
 		}
-		LOGGER.info("RouteMapOverride: route map overridden ({}x{})", image.getWidth(), image.getHeight());
+		LOGGER.debug("RouteMapOverride: route map overridden ({}x{})", image.getWidth(), image.getHeight());
 		replaceTexture(new NativeImageBackedTexture(image));
 	}
 

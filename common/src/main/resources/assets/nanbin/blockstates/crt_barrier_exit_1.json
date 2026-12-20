@@ -89,36 +89,6 @@
 		"facing=west,open=open_concessionary,fault=true": {
 			"model": "nanbin:block/crt_ticket_fault_1_base",
 			"y": 270
-		},
-		"facing=north,open=pending,fault=false": {
-			"model": "nanbin:block/crt_ticket_close_1_base"
-		},
-		"facing=north,open=pending,fault=true": {
-			"model": "nanbin:block/crt_ticket_fault_1_base"
-		},
-		"facing=east,open=pending,fault=false": {
-			"model": "nanbin:block/crt_ticket_close_1_base",
-			"y": 90
-		},
-		"facing=east,open=pending,fault=true": {
-			"model": "nanbin:block/crt_ticket_fault_1_base",
-			"y": 90
-		},
-		"facing=south,open=pending,fault=false": {
-			"model": "nanbin:block/crt_ticket_close_1_base",
-			"y": 180
-		},
-		"facing=south,open=pending,fault=true": {
-			"model": "nanbin:block/crt_ticket_fault_1_base",
-			"y": 180
-		},
-		"facing=west,open=pending,fault=false": {
-			"model": "nanbin:block/crt_ticket_close_1_base",
-			"y": 270
-		},
-		"facing=west,open=pending,fault=true": {
-			"model": "nanbin:block/crt_ticket_fault_1_base",
-			"y": 270
 		}
 	}
 }

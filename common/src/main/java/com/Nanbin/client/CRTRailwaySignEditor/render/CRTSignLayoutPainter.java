@@ -1043,7 +1043,7 @@ public final class CRTSignLayoutPainter {
 			}
 		});
 		reportFlatPlate(signKey, frame, baked);
-		reportBakeSelfCheck(signKey, frame, baked, density);
+		reportBakeProblems(signKey, frame, baked);
 		return baked;
 	}
 
@@ -1086,101 +1086,42 @@ public final class CRTSignLayoutPainter {
 		}
 	}
 
-	/** 已经报告过自检的烘焙（同一份内容只报一次）。 */
-	private static final java.util.Set<String> REPORTED_SELF_CHECKS = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+	/** 已经报过烘焙问题的牌（同一块牌只报一次）。 */
+	private static final java.util.Set<String> REPORTED_BAKE_ISSUES = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
 	/**
-	 * 烘焙自检：打印元素/文字的实际绘制数量。
-	 *
-	 * <p>验收口径：同一块牌，编辑器画布与世界烘焙必须给出同样的内容。
-	 * 该行同时出现在两条路径上（键分别是 {@code crt_editor:} 与 {@code crt_world:}），
-	 * 两者的 elements/textElements/textDraws 应该完全一致。</p>
+	 * 烘焙问题检查：文字元素存在却一个都没画出来时告警（每块牌只报一次）。
 	 */
-	private static void reportBakeSelfCheck(String signKey, @Nullable CRTSignLayoutFrame frame, @Nullable JSSignTextureBaker.Baked baked, float density) {
+	private static void reportBakeProblems(String signKey, @Nullable CRTSignLayoutFrame frame, @Nullable JSSignTextureBaker.Baked baked) {
 		final BakeStats stats = lastBakeStats;
 		if (frame == null) {
 			return;
 		}
 		final int textDraws = stats == null ? -1 : stats.textDraws;
-		int elements = 0;
 		int textElements = 0;
-		int iconElements = 0;
-		final java.util.List<String> rects = new java.util.ArrayList<>();
-		final java.util.List<String> inks = new java.util.ArrayList<>();
-		final net.minecraft.client.texture.NativeImage image = baked == null ? null : baked.debugImage();
 		for (final CRTSignLayoutFrame.RowFrame rowFrame : frame.rows) {
 			for (final CRTSignLayoutFrame.ElementFrame elementFrame : rowFrame.elements) {
 				if (elementFrame.element == null) {
 					continue;
 				}
-				elements++;
 				final com.Nanbin.signage.crt.CRTSignElementType type = elementFrame.element.type;
 				if (type == com.Nanbin.signage.crt.CRTSignElementType.ICON
-						|| type == com.Nanbin.signage.crt.CRTSignElementType.ARROW) {
-					iconElements++;
-					continue;
-				}
-				if (type == com.Nanbin.signage.crt.CRTSignElementType.SPACE) {
+						|| type == com.Nanbin.signage.crt.CRTSignElementType.ARROW
+						|| type == com.Nanbin.signage.crt.CRTSignElementType.SPACE) {
 					continue;
 				}
 				textElements++;
-				// 文字元素盒（设计像素）与「盒内非底色像素数」：直接判定文字到底有没有落进贴图
-				rects.add(Math.round(elementFrame.x) + "," + Math.round(elementFrame.y) + ","
-						+ Math.round(elementFrame.width) + "x" + Math.round(elementFrame.height));
-				inks.add(image == null ? "?" : Integer.toString(countInkInBox(image, elementFrame, frame)));
 			}
 		}
-		final String reportKey = signKey + "#" + frame.layoutJsonHash + "#" + elements + "#" + inks;
-		if (!REPORTED_SELF_CHECKS.add(reportKey)) {
+		final String reportKey = signKey + "#" + textElements + "#" + textDraws;
+		if (!REPORTED_BAKE_ISSUES.add(reportKey)) {
 			return;
 		}
-		com.Nanbin.Init.LOGGER.info("CRT bake self-check {}: elements={} textElements={} textDraws={} textMisses={} textDegenerate={} iconElements={} canvas={}x{} density={} baked={} textRects=[{}] textInk=[{}]",
-				signKey, elements, textElements, textDraws, stats == null ? -1 : stats.textMisses,
-				stats == null ? -1 : stats.textDegenerate, iconElements,
-				image == null ? -1 : image.getWidth(), image == null ? -1 : image.getHeight(), density, baked != null,
-				String.join(" ", rects), String.join(" ", inks));
 		if (stats != null && textElements > 0 && textDraws == 0) {
 			com.Nanbin.Init.LOGGER.warn("CRT bake self-check {}: {} text element(s) exist but NONE were drawn, so the plate will show no text. "
 					+ "See the 'font ... is not available' warning above if present.", signKey, textElements);
 		}
-		dumpDebugImage(signKey, image);
-	}
-
-	/**
-	 * 统计元素盒内的「非底色像素数」（ink）。
-	 *
-	 * <p>取盒内出现次数最多的颜色当底色，其余算作墨迹。文字元素若画到了盒外、画成全透明、
-	 * 或与底色同色，这个值就是 0 —— 与 {@code textDraws>0} 同时出现即说明「画了但没留下像素」。</p>
-	 */
-	private static int countInkInBox(@Nullable net.minecraft.client.texture.NativeImage image,
-			CRTSignLayoutFrame.ElementFrame elementFrame, CRTSignLayoutFrame frame) {
-		if (image == null) {
-			return -1;
-		}
-		// 用「真实贴图尺寸 / 设计尺寸」换算，而不是信 density：
-		// 画布真实密度会被 GPU 纹理上限/HARD_MAX_CANVAS 再压一次，可能小于 frame 侧算出的值。
-		final float scaleX = image.getWidth() / Math.max(1.0F, frame.width);
-		final float scaleY = image.getHeight() / Math.max(1.0F, frame.height);
-		final int x0 = Math.max(0, Math.round(elementFrame.x * scaleX));
-		final int y0 = Math.max(0, Math.round(elementFrame.y * scaleY));
-		final int x1 = Math.min(image.getWidth(), Math.round((elementFrame.x + elementFrame.width) * scaleX));
-		final int y1 = Math.min(image.getHeight(), Math.round((elementFrame.y + elementFrame.height) * scaleY));
-		if (x1 <= x0 || y1 <= y0) {
-			return -1;
-		}
-		final java.util.HashMap<Integer, Integer> counts = new java.util.HashMap<>();
-		for (int py = y0; py < y1; py++) {
-			for (int px = x0; px < x1; px++) {
-				counts.merge(image.getColor(px, py), 1, Integer::sum);
-			}
-		}
-		int modeCount = -1;
-		for (final int count : counts.values()) {
-			if (count > modeCount) {
-				modeCount = count;
-			}
-		}
-		return (x1 - x0) * (y1 - y0) - Math.max(0, modeCount);
+		dumpDebugImage(signKey, baked == null ? null : baked.debugImage());
 	}
 
 	/** 本次会话已转储的调试贴图数（避免无限写盘）。 */
@@ -1210,7 +1151,6 @@ public final class CRTSignLayoutPainter {
 			final String name = signKey.replaceAll("[^A-Za-z0-9._-]", "_");
 			final java.io.File file = new java.io.File(dir, name + ".png");
 			image.writeTo(file.toPath());
-			com.Nanbin.Init.LOGGER.info("CRT bake debug image: {}", file.getAbsolutePath());
 		} catch (Throwable e) {
 			com.Nanbin.Init.LOGGER.warn("CRT bake debug image could not be written for {}", signKey, e);
 		}

@@ -202,16 +202,16 @@ public final class ClientPacketHelper {
 
 	private static void logOpen(String kind, BlockPos blockPos, int cells) {
 		try {
-			final StackTraceElement[] stack = new Throwable().getStackTrace();
-			final StringBuilder caller = new StringBuilder();
-			for (int i = 2; i < Math.min(stack.length, 5); i++) {
-				if (caller.length() > 0) {
-					caller.append(" <- ");
+				final StackTraceElement[] stack = new Throwable().getStackTrace();
+				final StringBuilder caller = new StringBuilder();
+				for (int i = 2; i < Math.min(stack.length, 5); i++) {
+					if (caller.length() > 0) {
+						caller.append(" <- ");
+					}
+					caller.append(stack[i].getClassName()).append('.').append(stack[i].getMethodName());
 				}
-				caller.append(stack[i].getClassName()).append('.').append(stack[i].getMethodName());
 			}
-			Init.LOGGER.info("Opening CRT sign editor ({}) at {} cells={} caller={}", kind, blockPos.toShortString(), cells, caller);
-		} catch (Throwable ignored) {
+		catch (Throwable ignored) {
 		}
 	}
 

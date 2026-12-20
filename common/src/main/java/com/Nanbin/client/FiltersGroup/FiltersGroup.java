@@ -93,7 +93,8 @@ public final class FiltersGroup {
 				.addItems(Blocks.CRT_TICKET_3_ENTER.get().asItem())
 				.addItems(Blocks.CRT_TICKET_3_EXIT.get().asItem())
 				.addItems(Blocks.CRT_TICKET_MACHINE_1.get().asItem())
-				.addItems(Blocks.CRT_TICKET_DISPLAY_1.get().asItem());
+				.addItems(Blocks.CRT_TICKET_DISPLAY_1.get().asItem())
+				.addItems(Blocks.CRT_TICKET_DISPLAY_POLE.get().asItem());
 
 		CRT_DOOR = FilterBuilder.registerFilter(crtTab, Text.translatable("FiltersGroup.nanbin.crt_door"), icon(Blocks.CRT_APG_CAB_DOOR_NEW.get().asItem()))
 				.addItems(Blocks.CRT_APG_CAB_DOOR_OLD.get().asItem())

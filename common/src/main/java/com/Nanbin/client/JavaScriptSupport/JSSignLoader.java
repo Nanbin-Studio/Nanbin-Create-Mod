@@ -34,7 +34,7 @@ public final class JSSignLoader {
 					final String name = scriptReader.getString("name", "");
 					if (!id.isEmpty() && !path.isEmpty()) {
 						JSSignConfig.register(id, path, icon, name);
-						Init.LOGGER.info("Loaded JS sign script: {} -> {} (icon={}, name={})", id, path, icon, name);
+						Init.LOGGER.debug("Loaded JS sign script: {} -> {} (icon={}, name={})", id, path, icon, name);
 					} else {
 						Init.LOGGER.warn("Invalid JS sign script entry: id='{}', path='{}'", id, path);
 					}
