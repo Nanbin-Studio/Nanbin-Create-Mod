@@ -14,10 +14,7 @@ import com.Nanbin.Registry.RegBlock.SoundproofNet.BlockSoundproofNetTop;
 import com.Nanbin.Registry.RegBlock.TallFence.*;
 import dev.architectury.registry.registries.DeferredRegister;
 import dev.architectury.registry.registries.RegistrySupplier;
-import net.minecraft.block.AbstractBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.Material;
-import net.minecraft.block.SlabBlock;
+import net.minecraft.block.*;
 import net.minecraft.util.registry.Registry;
 
 public class Blocks {
@@ -174,6 +171,7 @@ public class Blocks {
     public static final RegistrySupplier<Block> CRT_RAILWAY_SIGN_MIDDLE_COMMON = BLOCKS.register("crt_railway_sign_middle_common", () -> new BlockCRTRailwaySignMiddle());
     public static final RegistrySupplier<Block> CRT_RAILWAY_SIGN_WALL_1 = BLOCKS.register("crt_railway_sign_wall_1", () -> new BlockCRTRailwaySignWall1(AbstractBlock.Settings.of(Material.METAL).nonOpaque()));
     public static final RegistrySupplier<Block> CRT_RAILWAY_SIGN_WALL_2 = BLOCKS.register("crt_railway_sign_wall_2", () -> new BlockCRTRailwaySignWall2(AbstractBlock.Settings.of(Material.METAL).nonOpaque()));
+    public static final RegistrySupplier<Block> CRT_TICKET_DISPLAY_POLE = BLOCKS.register("crt_ticket_display_pole", () -> new BlockCRTTicketDisplayPole(AbstractBlock.Settings.of(Material.METAL).requiresTool()));
 
     public static void init() {
         BLOCKS.register();

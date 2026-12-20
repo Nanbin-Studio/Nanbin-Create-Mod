@@ -77,7 +77,8 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_TICKET_3_ENTER.get())
                 .addItems(Items.CRT_TICKET_3_EXIT.get())
                 .addItems(Items.CRT_TICKET_MACHINE_1.get())
-                .addItems(Items.CRT_TICKET_DISPLAY_1.get());
+                .addItems(Items.CRT_TICKET_DISPLAY_1.get())
+                .addItems(Items.CRT_TICKET_DISPLAY_POLE.get());
                 //.addItems(Items.CRT_TICKET_MACHINE_2.get());
 
         //CRT_OVERHEAD_LINES = FilterBuilder.registerFilter(ItemsGroup.CRT, Text.translatable("FiltersGroup.nanbin.crt_overhead_lines"), () -> new ItemStack(new ItemConvertible(Items.CRT_LOGO.get())))

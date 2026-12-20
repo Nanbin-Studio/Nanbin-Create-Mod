@@ -161,6 +161,7 @@ public class Items {
     public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_11_ODD = ITEMS.register("crt_railway_sign_11_odd", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_11_ODD.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_WALL_1 = ITEMS.register("crt_railway_sign_wall_1", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_WALL_1.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_WALL_2 = ITEMS.register("crt_railway_sign_wall_2", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_WALL_2.get(), new Item.Settings().group(ItemsGroup.CRT)));
+    public static final RegistrySupplier<Item> CRT_TICKET_DISPLAY_POLE = ITEMS.register("crt_ticket_display_pole", () -> new BlockItem(Blocks.CRT_TICKET_DISPLAY_POLE.get(), new Item.Settings().group(ItemsGroup.CRT)));
 
     public static void init() {
         ITEMS.register();
