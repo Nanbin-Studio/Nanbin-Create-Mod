@@ -60,7 +60,6 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	private static final float CJK_SCALE_BOOST = 1.0F;
 	private static final float MODULE3_CJK_SCALE = 0.8F;
 	private static final Color TEXT_COLOR;
-	private static final long REFRESH_INTERVAL_MS = 1000L;
 	private static final float LATIN_SCALE = 0.5F;
 	private static final float LINE_GAP_RATIO = 0.0F;
 	private static final float LATIN_RAISE_RATIO = 0.7F;
@@ -74,7 +73,6 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	private static final java.util.Set<String> BAKE_FAILURES = new java.util.HashSet<>();
 	/** 已记录过牌面状态的牌子坐标（每个坐标只打一次）。 */
 	private static final java.util.Set<String> REPORTED_SIGN_STATES = new java.util.HashSet<>();
-	private long lastRefreshTime = 0L;
 	private static long lastJSRefreshTime;
 	private static final long JS_REFRESH_INTERVAL_MS = 500L;
 
@@ -137,7 +135,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 				// 自由布局（网页编辑器模型）优先：新编辑器创建的牌可能没有任何旧 signIds，
 				// 此时不能因"全空"提前 return，也不能只走下面的 legacy 逐格绘制。
 				final String signLayoutJson = entity.getSignLayout();
-				final CRTSignLayout layout = CRTSignLayout.fromJson(signLayoutJson);
+				final CRTSignLayout layout = CRTSignLayout.fromJsonCached(signLayoutJson);
 				if (signIds != null && signIds.length == block.length) {
 					boolean allEmpty = true;
 					for (String id : signIds) {
@@ -960,7 +958,8 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		// 先让脚本产出元素，再把元素按顺序烘焙成一张整牌贴图，牌面只画这一张
 		JSSignTextureBaker.Baked baked = null;
 		try {
-			baked = JSSignTextureBaker.bake(signKey, contentKey, startX, startY, width, cellSize, () -> JSSignEngine.render(scriptId, signKey,
+			final long refreshMs = JSSignEngine.isDynamicScript(scriptId) ? 0L : JSSignTextureBaker.ADAPTIVE_REFRESH_MS;
+			baked = JSSignTextureBaker.bake(signKey, contentKey, startX, startY, width, cellSize, 0.0F, refreshMs, () -> JSSignEngine.render(scriptId, signKey,
 					new JSDrawContext(matrices, vertexConsumers, facing, startX, startY, cellSize, lineIds.length, transparentBlack, backgroundColor, width),
 					new JSSignEngine.JSSignAPI(new JSSignEngine.JSSignContext(lineIds, 0, selectedIds, routeNumbers, backgroundColor, cellSize, signKey, pos, routeNumberMap, width), scriptId)));
 		} catch (Throwable e) {

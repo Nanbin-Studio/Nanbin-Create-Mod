@@ -5,9 +5,10 @@ import net.minecraft.client.render.RenderPhase;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.Util;
 
-import java.util.function.Function;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * CRT 导视类「手写顶点」绘制统一使用的渲染层。
@@ -36,26 +37,48 @@ import java.util.function.Function;
  * <p>层参数：半透明混合 + 写深度 + 关背面剔除。
  * 写深度是必须的——{@code RenderLayer#getBeaconBeam} 那类层 {@code writeMaskState(COLOR_MASK)}
  * 不写深度，底板与内容的先后关系会随绘制顺序漂移。</p>
+ *
+ * <p>层按贴图缓存（命中路径无锁），并限制在 2048 条，避免动态贴图不断重建 Identifier 时
+ * 缓存无限增长；满额时淘汰四分之一，活跃贴图会按需重建。</p>
+ *
+ * <p><b>Iris 光影：</b>{@code NEW_ENTITY_SHADER} 是原版 program，Iris 1.19.2 会在
+ * {@code getNewEntityShader} 返回自己的 ExtendedShader，不会被 MixinShaderInstance 对非 Iris
+ * ShaderInstance 的 DepthColorStorage 锁定。不要改成自建 ShaderProgram——Iris 1.20.1 的同类写法
+ * 已导致牌面在光影开启时完全不可见。</p>
  */
 public final class CrtRenderLayers {
 
 	/** 「无元素」牌面的底板色：整块纯 #313131。 */
 	public static final int EMPTY_PLATE_COLOR = 0xFF313131;
 
-	/**
-	 * 牌面层缓存：层之间只有贴图不同。
-	 *
-	 * <p>{@link RenderLayer#of} 每次调用都会新建一个 MultiPhase（各自带 BufferBuilder），
-	 * 渲染线程上每帧新建会持续泄漏显存，因此按贴图记忆化。</p>
-	 */
-	private static final Function<Identifier, RenderLayer> PLATE = Util.memoize(CrtRenderLayers::createPlate);
+	private static final int MAX_LAYER_CACHE = 2048;
+	private static final Map<Identifier, RenderLayer> PLATE = new ConcurrentHashMap<>(256);
+	private static final Object PLATE_LOCK = new Object();
 
 	private CrtRenderLayers() {
 	}
 
 	/** 自发光半透明实体层：牌面底板、烘焙内容、图标、站名带、JS 画布都用它。 */
 	public static RenderLayer emissive(Identifier texture) {
-		return PLATE.apply(texture);
+		final RenderLayer cached = PLATE.get(texture);
+		if (cached != null) {
+			return cached;
+		}
+		synchronized (PLATE_LOCK) {
+			RenderLayer layer = PLATE.get(texture);
+			if (layer == null) {
+				if (PLATE.size() >= MAX_LAYER_CACHE) {
+					final Iterator<Map.Entry<Identifier, RenderLayer>> iterator = PLATE.entrySet().iterator();
+					for (int removed = MAX_LAYER_CACHE / 4; removed > 0 && iterator.hasNext(); removed--) {
+						iterator.next();
+						iterator.remove();
+					}
+				}
+				layer = createPlate(texture);
+				PLATE.put(texture, layer);
+			}
+			return layer;
+		}
 	}
 
 	private static RenderLayer createPlate(Identifier texture) {

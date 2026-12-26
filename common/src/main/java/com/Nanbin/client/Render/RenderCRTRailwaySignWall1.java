@@ -13,13 +13,12 @@ import com.Nanbin.client.JavaScriptSupport.JSDrawSink;
 import com.Nanbin.client.JavaScriptSupport.JSSignConfig;
 import com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker;
 import com.Nanbin.mapping.GraphicsHolder;
+import com.Nanbin.packet.ClientPacketHelper;
 import com.Nanbin.signage.crt.CRTSignLayout;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import mtr.block.IBlock;
-import mtr.client.ClientData;
 import mtr.client.CustomResources;
 import mtr.client.IDrawing;
-import mtr.data.Station;
 import mtr.render.RenderRailwaySign;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.render.RenderLayer;
@@ -34,7 +33,6 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
 
-import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +43,7 @@ import java.util.Map;
  * <p>MTR 4 → 3.6.3 适配：{@code BlockEntityRenderer} → 原版接口（matrices + vertexConsumers）；
  * {@code MainRenderer.scheduleRender} → 用 {@link CrtRenderLayers} + {@link IDrawing} 直接绘制；
  * {@code SignResource} → {@link CustomResources.CustomSign}；{@code getWorld2/getPos2} → {@code getWorld/getPos}；
- * 车站查询用 MTR 3 的 {@link ClientData}（来源的 ClientPacketHelper.findStationForSelectionCached 在目标侧尚未提供）。</p>
+ * 车站查询复用 {@link ClientPacketHelper#findStationForSelectionCached(BlockPos)} 的 2 秒坐标缓存。</p>
  */
 public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockEntity> implements BlockEntityRenderer<T> {
 
@@ -59,9 +57,6 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 	// 每块两格（各 0.5 宽），整条牌的内容宽度 = 方块数 × 1.0。
 	protected float contentOffsetX = -0.5F;
 	protected float contentOffsetZ = 0.36875F;
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-	private long lastRefreshTime = 0L;
-
 	public RenderCRTRailwaySignWall1(BlockEntityRendererFactory.Context context) {
 	}
 
@@ -77,12 +72,6 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 
 	@Override
 	public void render(T entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld();
 		if (world == null) {
 			return;
@@ -118,7 +107,7 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 		}
 		// 自由布局（存在整条牌起始方块实体上）：新编辑器创建的牌可能没有旧 signIds，不能因"全空"提前返回
 		final String signLayoutJson = entity.getSignLayout();
-		final CRTSignLayout layout = CRTSignLayout.fromJson(signLayoutJson);
+		final CRTSignLayout layout = CRTSignLayout.fromJsonCached(signLayoutJson);
 		if (allEmpty && layout == null) {
 			// 无元素 / 未设置内容：整块纯 #313131，而不是什么都不画（只剩深灰边框）
 			final GraphicsHolder emptyHolder = new GraphicsHolder(matrices, vertexConsumers);
@@ -166,7 +155,7 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 			if (layout != null) {
 				try {
 					// 车站上下文用于出口信息条（EXIT_INFO）的目的地查询
-					final CRTSignDataResolver wallLayoutData = new CRTSignDataResolver(entity::getRouteNumber, findStationAt(pos));
+					final CRTSignDataResolver wallLayoutData = new CRTSignDataResolver(entity::getRouteNumber, ClientPacketHelper.findStationForSelectionCached(pos));
 					final boolean jsStyle = CRTJsLayoutBake.isJsStyle(layout);
 					final JSSignTextureBaker.Baked baked = jsStyle
 							? CRTJsLayoutBake.bake(layout, wallLayoutData, "crt_layout_wall:" + pos.toShortString(), signLayoutJson.hashCode(), facing, cellCount)
@@ -249,18 +238,4 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 		matrices.pop();
 	}
 
-	/** 按方块坐标就近查找所属车站（MTR 3 客户端数据缓存）。 */
-	@Nullable
-	private static Station findStationAt(BlockPos pos) {
-		final Station direct = ClientData.DATA_CACHE.blockPosToStation.get(pos);
-		if (direct != null) {
-			return direct;
-		}
-		for (final Station station : ClientData.STATIONS) {
-			if (station.inArea(pos.getX(), pos.getZ())) {
-				return station;
-			}
-		}
-		return null;
-	}
 }
