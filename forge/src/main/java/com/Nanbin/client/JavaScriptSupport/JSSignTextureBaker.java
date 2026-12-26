@@ -11,6 +11,8 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -29,17 +31,31 @@ public final class JSSignTextureBaker {
 	private static final float MIN_PX_PER_WORLD = 32.0F;
 	// 定时重烘焙，保证时钟、动画类脚本能刷新。
 	private static final long REFRESH_MS = 1000L;
+	/** 传给 {@link #bake} 的特殊刷新间隔：按内容是否变化自适应退避（静态脚本从 1s 逐步退到 10s）。 */
+	public static final long ADAPTIVE_REFRESH_MS = -1L;
+	private static final long ADAPTIVE_INITIAL_MS = 1000L;
+	private static final long ADAPTIVE_MAX_MS = 10_000L;
 	// 取不到某些元素像素时暂停烘焙的时间，期间上层回退到逐元素渲染。
 	private static final long FAILURE_BACKOFF_MS = 5000L;
+	/** 烘焙缓存同时限制条数与估算字节（NativeImage + GPU 纹理各一份）。 */
 	private static final int MAX_ENTRIES = 192;
+	private static final long MAX_CACHE_BYTES = 96L * 1024L * 1024L;
+	/** 仍在本帧使用的热贴图不淘汰：避免可见牌面超过字节预算时逐帧重烘（抖动）；空闲超过该时长的才移除。 */
+	private static final long CACHE_IDLE_EVICT_MS = 5000L;
 	private static final long TEXTURE_DESTROY_DELAY_MS = 3000L;
 	private static final Identifier WHITE_TEXTURE = new Identifier("mtr", "textures/block/white.png");
 
 	private static final Map<String, Baked> CACHE = new HashMap<>();
+	private static long cachedBytes = 0L;
+	private static long lastTrimCheck = 0L;
 	private static final Map<String, Long> FAILURES = new HashMap<>();
 	private static final Set<String> REPORTED_BAKE_WARNINGS = new HashSet<>();
 	private static final int MAX_REPORTED_BAKE_WARNINGS = 256;
-	private static final Map<Identifier, NativeImage> IMAGE_CACHE = new HashMap<>();
+	/** 从资源包读取的原始图标像素：LRU + 字节预算，淘汰时关闭 NativeImage。 */
+	private static final LinkedHashMap<Identifier, NativeImage> IMAGE_CACHE = new LinkedHashMap<>(64, 0.75F, true);
+	private static final int MAX_IMAGE_CACHE_ENTRIES = 128;
+	private static final long MAX_IMAGE_CACHE_BYTES = 16L * 1024L * 1024L;
+	private static long imageCacheBytes = 0L;
 	/** 贴图缓存代际：资源重载 +1，用于让外部派生的重着色缓存失效。 */
 	private static int imageVersion = 0;
 	private static final Set<Identifier> MISSING_IMAGES = new HashSet<>();
@@ -49,7 +65,7 @@ public final class JSSignTextureBaker {
 	private static volatile int maxTextureSizeCache = -1;
 	/** Keep CPU canvas allocation bounded even when no GL context is available. */
 	private static final int MAX_CANVAS_DIMENSION = 8192;
-	private static final long MAX_CANVAS_PIXELS = 16L * 1024L * 1024L;
+	private static final long MAX_CANVAS_PIXELS = 4L * 1024L * 1024L;
 
 	private JSSignTextureBaker() {
 	}
@@ -97,23 +113,52 @@ public final class JSSignTextureBaker {
 		return safeDensity >= 0.0001D && Double.isFinite(safeDensity) ? (float) safeDensity : 0.0F;
 	}
 
+	/**
+	 * 一份实际持有的字节/显存贴图。相同像素内容的多个牌面（同一布局的不同元素 id、
+	 * 重复摆放的牌、同一时钟等多个 JS 实例）共用同一份 SharedTexture，按引用计数释放，
+	 * 避免“内容一模一样却各生成一遍”。
+	 */
+	private static final class SharedTexture {
+		private final Identifier identifier;
+		private final NativeImageBackedTexture texture;
+		private final NativeImage image;
+		private final long bytes;
+		private long pixelHash;
+		private int refs;
+
+		private SharedTexture(Identifier identifier, NativeImageBackedTexture texture, NativeImage image, long pixelHash) {
+			this.identifier = identifier;
+			this.texture = texture;
+			this.image = image;
+			this.pixelHash = pixelHash;
+			this.bytes = (long) image.getWidth() * (long) image.getHeight() * 4L * 2L;
+		}
+	}
+
 	public static final class Baked {
 		public final Identifier identifier;
 		public final float width;
 		public final float height;
-		private final NativeImage image;
-		private final NativeImageBackedTexture texture;
+		private final SharedTexture shared;
 		private long contentKey;
 		private long bakedAt;
+		private long lastUsedAt;
+		/** 自适应刷新模式下，距离下次检查脚本内容的间隔。 */
+		private long checkIntervalMs;
+		/** 纯色检测结果缓存：牌面每帧都会查询，不能每帧全图像素扫描。 */
+		private boolean flatComputed;
+		private boolean flatResult;
+		private int flatExpectedAbgr;
 
-		private Baked(Identifier identifier, NativeImageBackedTexture texture, NativeImage image, float width, float height, long contentKey, long bakedAt) {
-			this.identifier = identifier;
-			this.texture = texture;
-			this.image = image;
+		private Baked(SharedTexture shared, float width, float height, long contentKey, long bakedAt, long checkIntervalMs) {
+			this.identifier = shared.identifier;
+			this.shared = shared;
 			this.width = width;
 			this.height = height;
 			this.contentKey = contentKey;
 			this.bakedAt = bakedAt;
+			this.lastUsedAt = bakedAt;
+			this.checkIntervalMs = checkIntervalMs;
 		}
 
 		/**
@@ -127,23 +172,67 @@ public final class JSSignTextureBaker {
 		 */
 		public boolean isFlatColor(int expectedColor) {
 			final int expectedAbgr = argbToAbgr(expectedColor | 0xFF000000);
+			if (flatComputed && flatExpectedAbgr == expectedAbgr) {
+				return flatResult;
+			}
+			final NativeImage image = shared.image;
 			final int width = image.getWidth();
 			final int height = image.getHeight();
+			boolean flat = true;
 			for (int y = 0; y < height; y++) {
 				for (int x = 0; x < width; x++) {
 					final int color = image.getColor(x, y);
 					if ((color >>> 24) != 0 && color != expectedAbgr) {
-						return false;
+						flat = false;
+						break;
 					}
 				}
+				if (!flat) {
+					break;
+				}
 			}
-			return true;
+			flatComputed = true;
+			flatResult = flat;
+			flatExpectedAbgr = expectedAbgr;
+			return flat;
 		}
 
 		// ARGB -> ABGR 字节重排（NativeImage 的像素接口用 ABGR）
 		private static int argbToAbgr(int argb) {
 			return (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
 		}
+	}
+
+	private static Baked wrap(SharedTexture shared, float width, float height, long contentKey, long now, long checkIntervalMs) {
+		shared.refs++;
+		return new Baked(shared, width, height, contentKey, now, checkIntervalMs);
+	}
+
+	/** 释放一个缓存引用；只有最后一个引用消失时才安排延迟销毁纹理并归还字节预算。 */
+	private static void release(@Nullable Baked baked, long now) {
+		if (baked == null) {
+			return;
+		}
+		final SharedTexture shared = baked.shared;
+		shared.refs--;
+		if (shared.refs <= 0) {
+			cachedBytes -= shared.bytes;
+			PENDING_DESTROY.put(shared.identifier, now);
+		}
+	}
+
+	@Nullable
+	private static SharedTexture findSharedByContent(Canvas canvas, long pixelHash) {
+		for (final Baked baked : CACHE.values()) {
+			final SharedTexture shared = baked.shared;
+			if (shared.pixelHash == pixelHash
+					&& shared.image.getWidth() == canvas.getWidth()
+					&& shared.image.getHeight() == canvas.getHeight()
+					&& canvas.samePixels(shared.image)) {
+				return shared;
+			}
+		}
+		return null;
 	}
 
 	/** 每世界单位烘焙的像素数（供其它烘焙管线计算贴图分辨率）。 */
@@ -199,10 +288,19 @@ public final class JSSignTextureBaker {
 		final long now = System.currentTimeMillis();
 		processPendingDestroy(now);
 
-		final long maxAge = refreshMs > 0L ? refreshMs : REFRESH_MS;
+		final boolean adaptive = refreshMs == ADAPTIVE_REFRESH_MS;
+		final long fixedMaxAge = refreshMs > 0L ? refreshMs : REFRESH_MS;
+		// 只有静态/低频重烘的牌面才做跨牌面共享：每秒变化的时钟等动态牌面若共享贴图，
+		// 每次内容变化都要为其中一块分配新纹理，反而增加分配/销毁抖动。
+		final boolean allowSharing = adaptive || fixedMaxAge > REFRESH_MS;
 		final Baked cached = CACHE.get(signKey);
-		if (cached != null && cached.contentKey == contentKey && now - cached.bakedAt < maxAge) {
-			return cached;
+		if (cached != null && cached.contentKey == contentKey) {
+			final long limit = adaptive ? Math.max(ADAPTIVE_INITIAL_MS, cached.checkIntervalMs) : fixedMaxAge;
+			if (now - cached.bakedAt < limit) {
+				cached.lastUsedAt = now;
+				maybeTrim(now, signKey);
+				return cached;
+			}
 		}
 
 		final Long failedAt = FAILURES.get(signKey);
@@ -225,7 +323,7 @@ public final class JSSignTextureBaker {
 		final float safeDensity = clampDensity(width, height, density);
 		if (safeDensity <= 0.0F) {
 			warnOnce("invalid-size", signKey, "Skipping CRT texture bake for {} because its dimensions/density are outside safe limits ({}x{} @ {}).", signKey, width, height, density);
-			FAILURES.put(signKey, now);
+			recordFailure(signKey, now);
 			return cached;
 		}
 		final Canvas canvas = new Canvas(Math.max(1, Math.round(width * safeDensity)), Math.max(1, Math.round(height * safeDensity)), originX, originY, safeDensity);
@@ -242,7 +340,7 @@ public final class JSSignTextureBaker {
 		if (!sink.complete) {
 			// 有元素取不到像素（例如资源包里没有这个贴图）：继续用上一张烘焙结果，或让上层回退
 			warnOnce("incomplete", signKey, "CRT texture bake for {} was incomplete (missing texture pixels); keeping prior result if available", signKey);
-			FAILURES.put(signKey, now);
+			recordFailure(signKey, now);
 			return cached;
 		}
 		FAILURES.remove(signKey);
@@ -250,40 +348,106 @@ public final class JSSignTextureBaker {
 			warnOnce("empty", signKey, "CRT texture bake for {} produced a fully transparent canvas ({}x{} px)", signKey, canvas.getWidth(), canvas.getHeight());
 		}
 
-		// 尺寸没变时复用同一张纹理，只重新上传像素，避免每秒新建纹理
-		if (cached != null && cached.image.getWidth() == canvas.getWidth() && cached.image.getHeight() == canvas.getHeight()) {
-			canvas.writeTo(cached.image);
-			cached.texture.upload();
+		// 像素内容去重：同一内容（重复摆放的牌、只换了元素 id 的复制牌、显示同一时间的多个时钟）
+		// 只保留一份 NativeImage + GPU 纹理，其余牌面共享引用。
+		final long pixelHash = canvas.pixelHash();
+		final SharedTexture matched = allowSharing ? findSharedByContent(canvas, pixelHash) : null;
+		if (matched != null) {
+			if (cached != null && cached.shared == matched) {
+				// 内容没变：自适应模式逐步拉长检查间隔，并且不重新上传纹理/不重算纯色。
+				cached.contentKey = contentKey;
+				cached.bakedAt = now;
+				cached.lastUsedAt = now;
+				if (adaptive) {
+					cached.checkIntervalMs = cached.checkIntervalMs > 0L
+							? Math.min(cached.checkIntervalMs * 2L, ADAPTIVE_MAX_MS)
+							: ADAPTIVE_INITIAL_MS;
+				}
+				maybeTrim(now, signKey);
+				return cached;
+			}
+			final Baked replacement = wrap(matched, width, height, contentKey, now, ADAPTIVE_INITIAL_MS);
+			final Baked previous = CACHE.put(signKey, replacement);
+			if (previous != null) {
+				release(previous, now);
+			}
+			trimCache(now, signKey);
+			return replacement;
+		}
+
+		// 尺寸没变且该贴图只被自己引用时复用同一张纹理，只重新上传像素
+		if (cached != null && cached.shared.refs == 1
+				&& cached.shared.image.getWidth() == canvas.getWidth()
+				&& cached.shared.image.getHeight() == canvas.getHeight()) {
+			canvas.writeTo(cached.shared.image);
+			cached.shared.texture.upload();
+			cached.shared.pixelHash = pixelHash;
 			cached.contentKey = contentKey;
 			cached.bakedAt = now;
+			cached.lastUsedAt = now;
+			cached.flatComputed = false;
+			if (adaptive) {
+				cached.checkIntervalMs = ADAPTIVE_INITIAL_MS;
+			}
 			return cached;
 		}
 
 		final NativeImage image = canvas.toNativeImage();
 		final NativeImageBackedTexture texture = new NativeImageBackedTexture(image);
 		final Identifier identifier = MinecraftClient.getInstance().getTextureManager().registerDynamicTexture("nanbin_js_bake_" + (textureCounter++), texture);
-		final Baked baked = new Baked(identifier, texture, image, width, height, contentKey, now);
+		final SharedTexture shared = new SharedTexture(identifier, texture, image, pixelHash);
+		cachedBytes += shared.bytes;
+		final Baked baked = wrap(shared, width, height, contentKey, now, ADAPTIVE_INITIAL_MS);
 		final Baked previous = CACHE.put(signKey, baked);
 		if (previous != null) {
-			PENDING_DESTROY.put(previous.identifier, now);
+			release(previous, now);
 		}
-		trimCache(now);
+		trimCache(now, signKey);
 		return baked;
 	}
 
-	private static void trimCache(long now) {
-		if (CACHE.size() <= MAX_ENTRIES) {
+	private static void trimCache(long now, String keepKey) {
+		if (CACHE.size() <= MAX_ENTRIES && cachedBytes <= MAX_CACHE_BYTES) {
 			return;
 		}
+		final int hardEntries = MAX_ENTRIES * 2;
+		final long hardBytes = MAX_CACHE_BYTES * 2L;
+		final boolean hardLimit = CACHE.size() > hardEntries || cachedBytes > hardBytes;
+		// 硬上限只降到硬上限为止，而不是一路清到软预算，避免可见牌面较多时整批淘汰→逐帧重烘。
+		final int targetEntries = hardLimit ? hardEntries : MAX_ENTRIES;
+		final long targetBytes = hardLimit ? hardBytes : MAX_CACHE_BYTES;
 		final ArrayList<Map.Entry<String, Baked>> entries = new ArrayList<>(CACHE.entrySet());
-		entries.sort((a, b) -> Long.compare(a.getValue().bakedAt, b.getValue().bakedAt));
-		final int removeCount = entries.size() - MAX_ENTRIES;
-		for (int i = 0; i < removeCount; i++) {
-			final Baked removed = CACHE.remove(entries.get(i).getKey());
+		entries.sort((a, b) -> Long.compare(a.getValue().lastUsedAt, b.getValue().lastUsedAt));
+		for (final Map.Entry<String, Baked> entry : entries) {
+			if (CACHE.size() <= 1 || (CACHE.size() <= targetEntries && cachedBytes <= targetBytes)) {
+				break;
+			}
+			if (entry.getKey().equals(keepKey)) {
+				continue;
+			}
+			if (!hardLimit && now - entry.getValue().lastUsedAt < CACHE_IDLE_EVICT_MS) {
+				continue;
+			}
+			final Baked removed = CACHE.remove(entry.getKey());
 			if (removed != null) {
-				PENDING_DESTROY.put(removed.identifier, now);
+				release(removed, now);
 			}
 		}
+	}
+
+	/** 即使没有新贴图产生，也定期清理已离开视野的冷条目，避免内存停在高水位。 */
+	private static void maybeTrim(long now, String keepKey) {
+		if ((CACHE.size() > MAX_ENTRIES || cachedBytes > MAX_CACHE_BYTES) && now - lastTrimCheck >= 1000L) {
+			lastTrimCheck = now;
+			trimCache(now, keepKey);
+		}
+	}
+
+	private static void recordFailure(String signKey, long now) {
+		if (FAILURES.size() >= 256 && !FAILURES.containsKey(signKey)) {
+			FAILURES.clear();
+		}
+		FAILURES.put(signKey, now);
 	}
 
 	// 纹理可能还被这一帧的渲染队列引用，延迟销毁。
@@ -314,22 +478,67 @@ public final class JSSignTextureBaker {
 		return imageVersion;
 	}
 
+	/**
+	 * 该烘焙结果是否仍被全局缓存持有。编辑器等界面不能长期保存 {@link Baked}：
+	 * 缓存按字节预算淘汰后会延迟销毁纹理并关闭 NativeImage，旧引用不能再用。
+	 */
+	public static boolean isCached(@Nullable Baked baked) {
+		return baked != null && CACHE.containsValue(baked);
+	}
+
 	/** 取贴图像素：按资源路径读 PNG 并缓存。 */
 	@Nullable
 	private static NativeImage getImage(Identifier textureId) {
-		if (IMAGE_CACHE.containsKey(textureId)) {
-			return IMAGE_CACHE.get(textureId);
+		final NativeImage cached = IMAGE_CACHE.get(textureId);
+		if (cached != null) {
+			return cached;
 		}
 		if (MISSING_IMAGES.contains(textureId)) {
 			return null;
 		}
 		final NativeImage loaded = loadImage(textureId);
 		if (loaded == null) {
+			if (MISSING_IMAGES.size() >= 1024) {
+				MISSING_IMAGES.clear();
+			}
 			MISSING_IMAGES.add(textureId);
 		} else {
 			IMAGE_CACHE.put(textureId, loaded);
+			imageCacheBytes += imageBytes(loaded);
+			trimImageCache(textureId);
 		}
 		return loaded;
+	}
+
+	private static long imageBytes(NativeImage image) {
+		return (long) image.getWidth() * (long) image.getHeight() * 4L;
+	}
+
+	private static void closeQuietly(@Nullable NativeImage image) {
+		if (image == null) {
+			return;
+		}
+		try {
+			image.close();
+		} catch (Throwable ignored) {
+		}
+	}
+
+	/** 资源贴图像素缓存按 LRU 淘汰；被淘汰的图像可能仍被当前一次绘制引用，但像素已拷入画布。 */
+	private static void trimImageCache(Identifier keepKey) {
+		if (IMAGE_CACHE.size() <= MAX_IMAGE_CACHE_ENTRIES && imageCacheBytes <= MAX_IMAGE_CACHE_BYTES) {
+			return;
+		}
+		final Iterator<Map.Entry<Identifier, NativeImage>> iterator = IMAGE_CACHE.entrySet().iterator();
+		while (iterator.hasNext() && (IMAGE_CACHE.size() > MAX_IMAGE_CACHE_ENTRIES || imageCacheBytes > MAX_IMAGE_CACHE_BYTES)) {
+			final Map.Entry<Identifier, NativeImage> entry = iterator.next();
+			if (IMAGE_CACHE.size() <= 1 || entry.getKey().equals(keepKey)) {
+				continue;
+			}
+			iterator.remove();
+			imageCacheBytes -= imageBytes(entry.getValue());
+			closeQuietly(entry.getValue());
+		}
 	}
 
 	@Nullable
@@ -357,12 +566,18 @@ public final class JSSignTextureBaker {
 	/** 资源重载后清空，避免继续用已失效的像素缓存。 */
 	public static void clearCaches() {
 		imageVersion++;
+		final long now = System.currentTimeMillis();
 		for (final Baked baked : CACHE.values()) {
-			PENDING_DESTROY.put(baked.identifier, System.currentTimeMillis());
+			release(baked, now);
 		}
 		CACHE.clear();
+		cachedBytes = 0L;
 		FAILURES.clear();
+		for (final NativeImage image : IMAGE_CACHE.values()) {
+			closeQuietly(image);
+		}
 		IMAGE_CACHE.clear();
+		imageCacheBytes = 0L;
 		MISSING_IMAGES.clear();
 	}
 
@@ -711,6 +926,31 @@ public final class JSSignTextureBaker {
 			for (final int pixel : pixels) {
 				if ((pixel >>> 24) != 0) {
 					return false;
+				}
+			}
+			return true;
+		}
+
+		/** 画布像素指纹：用于跨牌面的内容去重（同尺寸再逐像素确认，避免哈希碰撞）。 */
+		private long pixelHash() {
+			long hash = 1125899906842597L;
+			hash = hash * 31L + width;
+			hash = hash * 31L + height;
+			for (final int pixel : pixels) {
+				hash = (hash ^ pixel) * 1099511628211L;
+			}
+			return hash;
+		}
+
+		private boolean samePixels(NativeImage image) {
+			if (image.getWidth() != width || image.getHeight() != height) {
+				return false;
+			}
+			for (int y = 0; y < height; y++) {
+				for (int x = 0; x < width; x++) {
+					if (image.getColor(x, y) != pixels[y * width + x]) {
+						return false;
+					}
 				}
 			}
 			return true;

@@ -55,7 +55,6 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	private static final float CJK_SCALE_BOOST = 1.0F;
 	private static final float MODULE3_CJK_SCALE = 0.8F;
 	private static final Color TEXT_COLOR;
-	private static final long REFRESH_INTERVAL_MS = 1000L;
 	private static final float LATIN_SCALE = 0.5F;
 	private static final float LINE_GAP_RATIO = 0.0F;
 	private static final float LATIN_RAISE_RATIO = 0.7F;
@@ -65,7 +64,6 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	private static final Set<String> REPORTED_RENDER_ENTRIES = Collections.synchronizedSet(new HashSet<>());
 	private static final int MAX_RENDER_ENTRY_LOGS = 512;
 	private static final Set<String> REPORTED_EMPTY_SIGNS = Collections.synchronizedSet(new HashSet<>());
-	private long lastRefreshTime = 0L;
 	private static long lastJSRefreshTime;
 	private static final long JS_REFRESH_INTERVAL_MS = 500L;
 
@@ -100,12 +98,6 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	}
 
 	public void render(BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity, float tickDelta, GraphicsHolder graphicsHolder, int light, int overlay) {
-		long now = System.currentTimeMillis();
-		if (now - this.lastRefreshTime >= 1000L) {
-			this.lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		World world = entity.getWorld2();
 		if (world != null) {
 			BlockPos pos = entity.getPos2();
@@ -116,7 +108,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 				String[] signIds = entity.getSignIds();
 				// 先取自由布局：新编辑器创建的牌可能没有任何旧 signIds，此时不能因"全空"提前 return
 				final String signLayoutJson = entity.getSignLayout();
-				final CRTSignLayout layout = CRTSignLayout.fromJson(signLayoutJson);
+				final CRTSignLayout layout = CRTSignLayout.fromJsonCached(signLayoutJson);
 				if (signIds != null && signIds.length == block.length) {
 					// Skip rendering when all cells are empty
 					boolean allEmpty = true;
@@ -806,7 +798,8 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		final float width = widthOverride > 0.0F ? widthOverride : lineIds.length * cellSize;
 		final long contentKey = buildJSContentKey(lineIds, selectedIds, routeNumbers, backgroundColor, cellSize, transparentBlack, width);
 		// 先让脚本产出元素，再把元素按顺序烘焙成一张贴图，牌面只画这一张，避免逐元素渲染时元素丢失
-		final JSSignTextureBaker.Baked baked = JSSignTextureBaker.bake(signKey, contentKey, startX, startY, width, cellSize, () -> JSSignEngine.render(scriptId, signKey,
+		final long refreshMs = JSSignEngine.isDynamicScript(scriptId) ? 0L : JSSignTextureBaker.ADAPTIVE_REFRESH_MS;
+		final JSSignTextureBaker.Baked baked = JSSignTextureBaker.bake(signKey, contentKey, startX, startY, width, cellSize, 0.0F, refreshMs, () -> JSSignEngine.render(scriptId, signKey,
 				new JSDrawContext(storedMatrixTransformations, facing, startX, startY, cellSize, lineIds.length, transparentBlack, backgroundColor, width),
 				new JSSignEngine.JSSignAPI(new JSSignEngine.JSSignContext(lineIds, 0, selectedIds, routeNumbers, backgroundColor, cellSize, signKey, pos, routeNumberMap, width), scriptId)));
 		if (baked != null) {

@@ -38,9 +38,6 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 	// 每块两格（各 0.5 宽），整条牌的内容宽度 = 方块数 × 1.0。
 	protected float contentOffsetX = -0.5F;
 	protected float contentOffsetZ = 0.36875F;
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-	private long lastRefreshTime = 0L;
-
 	public RenderCRTRailwaySignWall1(BlockEntityRenderer.Argument dispatcher) {
 		super(dispatcher);
 	}
@@ -57,12 +54,6 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 
 	@Override
 	public void render(T entity, float tickDelta, GraphicsHolder graphicsHolder, int light, int overlay) {
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld2();
 		if (world == null) {
 			return;
@@ -98,7 +89,7 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 		}
 		// 自由布局（存在整条牌起始方块实体上）：新编辑器创建的牌可能没有旧 signIds，不能因"全空"提前返回
 		final String signLayoutJson = entity.getSignLayout();
-		final com.Nanbin.signage.crt.CRTSignLayout layout = com.Nanbin.signage.crt.CRTSignLayout.fromJson(signLayoutJson);
+		final com.Nanbin.signage.crt.CRTSignLayout layout = com.Nanbin.signage.crt.CRTSignLayout.fromJsonCached(signLayoutJson);
 		if (allEmpty && layout == null) {
 			return;
 		}

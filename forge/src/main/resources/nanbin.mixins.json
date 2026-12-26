@@ -4,6 +4,7 @@
   "package": "com.Nanbin.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "BlockPSDTopMixin"
   ],
   "client": [
     "CRTSignLoaderMixin",

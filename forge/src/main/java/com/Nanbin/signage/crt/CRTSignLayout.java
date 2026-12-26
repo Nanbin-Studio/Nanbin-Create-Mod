@@ -9,8 +9,10 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -444,6 +446,34 @@ public final class CRTSignLayout {
 			reportParseFailure(json, e);
 			return null;
 		}
+	}
+
+	/**
+	 * 世界渲染专用：同一份 NBT JSON 每帧都会被读到，缓存解析结果，避免每帧解析 Gson、
+	 * 重建行列对象和随机 id。返回的对象只读，调用方不得修改（编辑路径请用 {@link #fromJson}）。
+	 */
+	private static final int RENDER_LAYOUT_CACHE_LIMIT = 64;
+	private static final Map<String, CRTSignLayout> RENDER_LAYOUT_CACHE = new LinkedHashMap<String, CRTSignLayout>(32, 0.75F, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, CRTSignLayout> eldest) {
+			return size() > RENDER_LAYOUT_CACHE_LIMIT;
+		}
+	};
+
+	@Nullable
+	public static CRTSignLayout fromJsonCached(@Nullable String json) {
+		if (json == null || json.trim().isEmpty()) {
+			return null;
+		}
+		final CRTSignLayout cached = RENDER_LAYOUT_CACHE.get(json);
+		if (cached != null) {
+			return cached;
+		}
+		final CRTSignLayout parsed = fromJson(json);
+		if (parsed != null) {
+			RENDER_LAYOUT_CACHE.put(json, parsed);
+		}
+		return parsed;
 	}
 
 	/** 重复 id 会让选中态/查询歧义，解析后重新生成。 */

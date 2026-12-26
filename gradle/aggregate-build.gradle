@@ -1,0 +1,78 @@
+// 全版本发布构建的聚合任务。
+//
+// 用法：
+//   ./gradlew buildAll          构建全部 MC 版本 × fabric/forge，产物落在 build/release/
+//   ./gradlew buildAllFabric    只构建全部 fabric 节点
+//   ./gradlew buildAllForge     只构建全部 forge 节点
+//   ./gradlew releaseList       列出 build/release/ 里的发布 jar
+//   ./gradlew cleanRelease      删掉 build/release/ 里的发布 jar（只删 Nanbin-*.jar）
+//
+// 版本列表来自 settings.gradle 写入的 gradle.ext.nanbinNodeVersions
+// （= gradle.properties 的 stonecutterVersions 与 libs/ 里的 MTR jar 合并去重后的结果），
+// 所以新增 / 删除 MC 版本时这里不用动。
+
+/** 收集要构建的节点任务路径。loader 传 null 表示两个加载器都要。 */
+def collectBuildTargets = { String loader ->
+	def targets = []
+	(gradle.ext.nanbinNodeVersions ?: [:]).each { name, versions ->
+		if (loader == null || name == loader) {
+			versions.each { mc -> targets.add(":${name}:${mc}:build") }
+		}
+	}
+	return targets
+}
+
+tasks.register("buildAll") {
+	group = "nanbin"
+	description = "构建全部 MC 版本 × fabric/forge 的发布 jar（产物在 build/release/）"
+	// 用惰性求值：等任务图真正构建时，Stonecutter 的节点项目已经全部存在了。
+	dependsOn({ collectBuildTargets(null) })
+}
+
+tasks.register("buildAllFabric") {
+	group = "nanbin"
+	description = "构建全部 MC 版本的 fabric 节点"
+	dependsOn({ collectBuildTargets("fabric") })
+}
+
+tasks.register("buildAllForge") {
+	group = "nanbin"
+	description = "构建全部 MC 版本的 forge 节点"
+	dependsOn({ collectBuildTargets("forge") })
+}
+
+/** build/release/ 目录。 */
+def releaseDir = { new File(rootProject.layout.buildDirectory.get().asFile, "release") }
+
+/** release 目录里的发布 jar（Nanbin-*.jar）。 */
+def releaseJars = {
+	def dir = releaseDir()
+	return (dir.listFiles() ?: []).findAll { it.isFile() && it.name.startsWith("Nanbin-") && it.name.endsWith(".jar") }.sort { it.name }
+}
+
+tasks.register("releaseList") {
+	group = "nanbin"
+	description = "列出 build/release/ 里的发布 jar"
+	doLast {
+		def jars = releaseJars()
+		if (jars.isEmpty()) {
+			println "build/release/ 里还没有发布 jar，先跑 buildAll。"
+			return
+		}
+		println "build/release/ 共 ${jars.size()} 个发布 jar："
+		jars.each { println "  ${it.name}  ${String.format('%.2f', it.length() / 1024.0 / 1024.0)} MB  ${it.lastModified()}" }
+	}
+}
+
+tasks.register("cleanRelease") {
+	group = "nanbin"
+	description = "删除 build/release/ 里的发布 jar（只删 Nanbin-*.jar，不动清单文件）"
+	doLast {
+		def jars = releaseJars()
+		jars.each {
+			println "删除 ${it.name}"
+			it.delete()
+		}
+		println "已清理 ${jars.size()} 个发布 jar。"
+	}
+}

@@ -32,12 +32,6 @@ public class RenderRoadNameBlock extends BlockEntityRenderer<BlockRoadName.Block
 	private static final int COLOR_TEXT_MAIN = 0xFFFFFFFF;
 	private static final int COLOR_TEXT_CORNER = 0xFF0059C6;
 
-	/** MTR 的 Render 加载早于 BlockEntity，且字体纹理有缓存，需定时强制刷新 */
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-
-	private long lastRefreshTime = 0;
-	private String lastRenderStateKey = "";
-
 	/** 每块（block）对应的贴图像素，用于把生成的字体贴图像素换算为世界单位 */
 	private static final float PIXELS_PER_BLOCK = 120.0F;
 
@@ -76,12 +70,6 @@ public class RenderRoadNameBlock extends BlockEntityRenderer<BlockRoadName.Block
 	@Override
 	public void render(BlockRoadName.BlockEntity entity, float tickDelta, GraphicsHolder graphicsHolder, int light, int overlay) {
 		// 字体纹理缓存不会随数据变化自动失效，按 REFRESH_INTERVAL_MS 定期清理。
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld2();
 		if (world == null) {
 			return;
@@ -97,11 +85,6 @@ public class RenderRoadNameBlock extends BlockEntityRenderer<BlockRoadName.Block
 		if (texts == null || texts.length < 4) {
 			return;
 		}
-		final String stateKey = pos.toShortString() + "|" + facing + "|" + String.join("|", texts);
-		if (!stateKey.equals(lastRenderStateKey)) {
-			lastRenderStateKey = stateKey;
-		}
-
 		final int shadingColor = RenderRouteBase.getShadingColor(facing, 0xFFFFFFFF);
 
 		// 标牌中心：LEFT 方块中心再向 rotateYClockwise 方向偏移 1 格（即中间方块中心）

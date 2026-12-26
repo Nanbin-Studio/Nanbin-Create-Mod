@@ -61,22 +61,12 @@ public class RenderOrdinaryStationName extends BlockEntityRenderer<BlockOrdinary
 	private static final boolean INVERTED_CIRCLE = false;
 
 	/** MTR 的 Render 加载早于 BlockEntity，且字体纹理有缓存，需定时强制刷新 */
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-
-	private long lastRefreshTime = 0;
-
 	public RenderOrdinaryStationName(Argument dispatcher) {
 		super(dispatcher);
 	}
 
 	@Override
 	public void render(BlockOrdinaryStationName.BlockEntity entity, float tickDelta, GraphicsHolder graphicsHolder, int light, int overlay) {
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld2();
 		if (world == null) return;
 

@@ -9,7 +9,9 @@ import org.mtr.mod.client.MinecraftClientData;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -21,6 +23,26 @@ import java.util.Set;
  * 只在本站与主线相交的换乘线路不算支线（仍由换乘支线圆徽表示）。
  */
 public final class LineMapDataResolver {
+
+    /** 线路数据解析结果缓存：线路图吊板每帧都会调用 resolve，不能每帧扫描全路网并重建对象。 */
+    private static final long RESOLVE_CACHE_TTL_MS = 1000L;
+    private static final int RESOLVE_CACHE_LIMIT = 64;
+    private static final Map<Long, ResolveCacheEntry> RESOLVE_CACHE = new LinkedHashMap<Long, ResolveCacheEntry>(16, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, ResolveCacheEntry> eldest) {
+            return size() > RESOLVE_CACHE_LIMIT;
+        }
+    };
+
+    private static final class ResolveCacheEntry {
+        private final LineMapData data;
+        private final long time;
+
+        private ResolveCacheEntry(LineMapData data, long time) {
+            this.data = data;
+            this.time = time;
+        }
+    }
 
     private LineMapDataResolver() {
     }
@@ -34,6 +56,17 @@ public final class LineMapDataResolver {
         if (platformId == 0) {
             return null;
         }
+        final long now = System.currentTimeMillis();
+        final ResolveCacheEntry cached = RESOLVE_CACHE.get(platformId);
+        if (cached != null && now - cached.time < RESOLVE_CACHE_TTL_MS) {
+            return cached.data;
+        }
+        final LineMapData resolved = resolveUncached(platformId);
+        RESOLVE_CACHE.put(platformId, new ResolveCacheEntry(resolved, now));
+        return resolved;
+    }
+
+    private static LineMapData resolveUncached(long platformId) {
         try {
             final MinecraftClientData clientData = MinecraftClientData.getInstance();
             final Platform platform = clientData.platformIdMap.get(platformId);
@@ -194,8 +227,9 @@ public final class LineMapDataResolver {
         if (!realNumber.isEmpty()) {
             return RouteMapGenerator.cleanRouteNumber(realNumber);
         }
-        // 严格只用 MTR 数据：同色线路都没有真实编号就留空（MTR 的编号字段要等服务端 sync 之后才有）
-        return "";
+        // 真实编号也可能整个为空（MTR 4.x 线路未填编号 / MTR 3.x 普通线路没有编号字段）：
+        // 退回线路名推导，否则编号为空会让 resolveInterchanges 把整条换乘线路跳过，线路上完全不显示换乘。
+        return RouteMapGenerator.cleanRouteNumber(RouteMapGenerator.deriveRouteNumberFromName(name));
     }
 
     /** 线路编号：优先完整 Route 的真实编号，其次按 MTR 名称规则从线路名推导（与站名牌同源）。 */

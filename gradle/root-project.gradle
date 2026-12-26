@@ -5,6 +5,9 @@
 group = "com.Nanbin"
 version = rootProject.properties.version
 
+// 全版本发布构建的聚合任务（buildAll / buildAllFabric / buildAllForge ...）。
+apply from: new File(projectDir, "gradle/aggregate-build.gradle")
+
 // Generate IntelliJ launch configurations for every Stonecutter node
 // (:fabric:<mc> / :forge:<mc> 的 runClient / runServer)。
 tasks.register("ideaRunConfigs") {

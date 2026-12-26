@@ -81,10 +81,133 @@ public class CustomFontTextureCache {
 	}
 
 	private final Map<FontType, Font> rawFonts = new HashMap<>();
-	private final Map<String, Identifier> textureCache = new HashMap<>();
-	private final Map<String, FittedTextTexture> fittedTextureCache = new HashMap<>();
 	private final String textureIdPrefix = "nanbin_font_" + UUID.randomUUID().toString().replace("-", "") + "_";
 	private int textureCounter = 0;
+
+	/** 所有字体/牌面纹理由同一个 LRU 管理，按估算字节数封顶（NativeImage + 显存各占一份）。 */
+	private static final int MAX_CACHE_ENTRIES = 512;
+	private static final long MAX_CACHE_BYTES = 64L * 1024L * 1024L;
+	/** 仍在本帧使用的热贴图不淘汰：避免可见牌面超过字节预算时逐帧重烘（抖动）；空闲超过该时长的才移除。 */
+	private static final long CACHE_IDLE_EVICT_MS = 5000L;
+	/** 纹理可能仍被当前帧已录制的顶点引用，延迟销毁。 */
+	private static final long TEXTURE_DESTROY_DELAY_MS = 3000L;
+
+	private final LinkedHashMap<String, CachedTexture> textureCache = new LinkedHashMap<>(256, 0.75F, true);
+	private final Map<Identifier, Long> pendingDestroy = new HashMap<>();
+	private long cachedBytes = 0L;
+	private long lastTrimCheck = 0L;
+
+	private static final class CachedTexture {
+		private final Identifier identifier;
+		private final long bytes;
+		@Nullable
+		private final FittedTextTexture fitted;
+		private long lastUsedAt;
+
+		private CachedTexture(Identifier identifier, long bytes, @Nullable FittedTextTexture fitted) {
+			this.identifier = identifier;
+			this.bytes = bytes;
+			this.fitted = fitted;
+			this.lastUsedAt = System.currentTimeMillis();
+		}
+	}
+
+	private static long imageBytes(NativeImage image) {
+		return (long) image.getWidth() * (long) image.getHeight() * 4L;
+	}
+
+	@Nullable
+	private CachedTexture lookup(String cacheKey) {
+		processPendingDestroy();
+		final CachedTexture entry = textureCache.get(cacheKey);
+		final long now = System.currentTimeMillis();
+		if (entry != null) {
+			entry.lastUsedAt = now;
+		}
+		maybeTrimCache(now);
+		return entry;
+	}
+
+	/** 缓存一条新贴图；超出条数或字节预算时按 LRU 淘汰并延迟销毁 GPU 纹理。 */
+	private void remember(String cacheKey, Identifier identifier, long bytes, @Nullable FittedTextTexture fitted) {
+		final CachedTexture previous = textureCache.put(cacheKey, new CachedTexture(identifier, bytes, fitted));
+		if (previous != null) {
+			cachedBytes -= previous.bytes;
+			queueDestroy(previous.identifier);
+		}
+		cachedBytes += bytes;
+		final long now = System.currentTimeMillis();
+		if (textureCache.size() > MAX_CACHE_ENTRIES * 2 || cachedBytes > MAX_CACHE_BYTES * 2L) {
+			// 越过硬上限时必须立即回收；软预算只按 1 秒节流扫描，避免一批热贴图反复全表扫描却淘汰不了任何条目。
+			lastTrimCheck = now;
+			trimCache();
+		} else {
+			maybeTrimCache(now);
+		}
+		processPendingDestroy();
+	}
+
+	private void maybeTrimCache(long now) {
+		if ((textureCache.size() > MAX_CACHE_ENTRIES || cachedBytes > MAX_CACHE_BYTES) && now - lastTrimCheck >= 1000L) {
+			lastTrimCheck = now;
+			trimCache();
+		}
+	}
+
+	private void trimCache() {
+		final Iterator<Map.Entry<String, CachedTexture>> iterator = textureCache.entrySet().iterator();
+		final long now = System.currentTimeMillis();
+		final int hardEntries = MAX_CACHE_ENTRIES * 2;
+		final long hardBytes = MAX_CACHE_BYTES * 2L;
+		final boolean hardLimit = textureCache.size() > hardEntries || cachedBytes > hardBytes;
+		// 硬上限只降到硬上限为止，而不是一路清到软预算，避免可见牌面较多时整批淘汰→逐帧重烘。
+		final int targetEntries = hardLimit ? hardEntries : MAX_CACHE_ENTRIES;
+		final long targetBytes = hardLimit ? hardBytes : MAX_CACHE_BYTES;
+		while (iterator.hasNext() && textureCache.size() > 1
+				&& (textureCache.size() > targetEntries || cachedBytes > targetBytes)) {
+			final CachedTexture eldest = iterator.next().getValue();
+			if (!hardLimit && now - eldest.lastUsedAt < CACHE_IDLE_EVICT_MS) {
+				continue;
+			}
+			iterator.remove();
+			cachedBytes -= eldest.bytes;
+			queueDestroy(eldest.identifier);
+		}
+	}
+
+	private void queueDestroy(@Nullable Identifier identifier) {
+		if (identifier != null) {
+			pendingDestroy.put(identifier, System.currentTimeMillis());
+		}
+	}
+
+	private void processPendingDestroy() {
+		if (pendingDestroy.isEmpty()) {
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		final Iterator<Map.Entry<Identifier, Long>> iterator = pendingDestroy.entrySet().iterator();
+		while (iterator.hasNext()) {
+			final Map.Entry<Identifier, Long> entry = iterator.next();
+			if (now - entry.getValue() < TEXTURE_DESTROY_DELAY_MS) {
+				continue;
+			}
+			try {
+				MinecraftClient.getInstance().getTextureManager().destroyTexture(entry.getKey());
+			} catch (Throwable ignored) {
+			}
+			iterator.remove();
+		}
+	}
+
+	/**
+	 * 释放一张由本类注册、但不归 LRU 管理的纹理（例如 WebImageCache 淘汰网络图片时调用）。
+	 * 实际销毁会延后，避免当前帧已录制的顶点采样到已删除的纹理。
+	 */
+	public void releaseTexture(@Nullable Identifier identifier) {
+		queueDestroy(identifier);
+		processPendingDestroy();
+	}
 
 	public Identifier getTextTexture(String text, float maxWidth, FontType fontType, int fontSize, Color textColor) {
 		// Apply MTR pipe rules: "||" or more hides everything after it
@@ -95,26 +218,22 @@ public class CustomFontTextureCache {
 
 		final int resolution = org.mtr.mod.config.Config.getClient().getDynamicTextureResolution();
 		final String cacheKey = "res" + resolution + "|" + fontType.name() + "|" + displayText + "|" + maxWidth + "|" + fontSize + "|" + textColor.getRGB();
-		final Identifier cached = textureCache.get(cacheKey);
+		final CachedTexture cached = lookup(cacheKey);
 		if (cached != null) {
-			return cached;
+			return cached.identifier;
 		}
 
 		final Font rawFont = getRawFont(fontType);
 
-		final Identifier id;
 		if (rawFont == null) {
-			id = DynamicTextureCache.instance.getStationName(text, maxWidth).identifier;
-		} else {
-			final NativeImage nativeImage = TextRenderer.render(displayText, maxWidth, rawFont, fontSize, textColor);
-			if (nativeImage == null) {
-				id = DynamicTextureCache.instance.getStationName(text, maxWidth).identifier;
-			} else {
-				id = registerTexture(nativeImage, "");
-			}
+			return DynamicTextureCache.instance.getStationName(text, maxWidth).identifier;
 		}
-
-		textureCache.put(cacheKey, id);
+		final NativeImage nativeImage = TextRenderer.render(displayText, maxWidth, rawFont, fontSize, textColor);
+		if (nativeImage == null) {
+			return DynamicTextureCache.instance.getStationName(text, maxWidth).identifier;
+		}
+		final Identifier id = registerTexture(nativeImage, "");
+		remember(cacheKey, id, imageBytes(nativeImage), null);
 		return id;
 	}
 
@@ -150,9 +269,9 @@ public class CustomFontTextureCache {
 
 		final int resolution = org.mtr.mod.config.Config.getClient().getDynamicTextureResolution();
 		final String cacheKey = "res" + resolution + "|fit|" + fontType.name() + "|" + displayText + "|" + fontSize + "|" + textColor.getRGB() + "|" + bold;
-		final FittedTextTexture cached = fittedTextureCache.get(cacheKey);
-		if (cached != null) {
-			return cached;
+		final CachedTexture cached = lookup(cacheKey);
+		if (cached != null && cached.fitted != null) {
+			return cached.fitted;
 		}
 
 		final Font rawFont = getRawFont(fontType);
@@ -169,7 +288,7 @@ public class CustomFontTextureCache {
 
 		final FittedTextTexture result = new FittedTextTexture(registerTexture(nativeImage, "f"), nativeImage.getWidth(), nativeImage.getHeight(), nativeImage);
 
-		fittedTextureCache.put(cacheKey, result);
+		remember(cacheKey, result.identifier, imageBytes(nativeImage), result);
 		return result;
 	}
 
@@ -185,9 +304,9 @@ public class CustomFontTextureCache {
 
 		final int resolution = org.mtr.mod.config.Config.getClient().getDynamicTextureResolution();
 		final String cacheKey = "res" + resolution + "|bil|" + fontType.name() + "|" + displayText + "|" + fontSize + "|" + latinFontRatio + "|" + maxWidth + "|" + textColor.getRGB() + "|" + gapRatio;
-		final FittedTextTexture cached = fittedTextureCache.get(cacheKey);
-		if (cached != null) {
-			return cached;
+		final CachedTexture cached = lookup(cacheKey);
+		if (cached != null && cached.fitted != null) {
+			return cached.fitted;
 		}
 
 		final boolean boldWeight = fontType != null && fontType.isBoldWeight();
@@ -208,7 +327,7 @@ public class CustomFontTextureCache {
 
 		final FittedTextTexture result = new FittedTextTexture(registerTexture(nativeImage, "bil"), nativeImage.getWidth(), nativeImage.getHeight(), nativeImage);
 
-		fittedTextureCache.put(cacheKey, result);
+		remember(cacheKey, result.identifier, imageBytes(nativeImage), result);
 		return result;
 	}
 
@@ -220,27 +339,23 @@ public class CustomFontTextureCache {
 
 		final int resolution = org.mtr.mod.config.Config.getClient().getDynamicTextureResolution();
 		final String cacheKey = "res" + resolution + "|sign|" + fontType.name() + "|" + fontSize + "|" + circleFontType.name() + "|" + topBarEnd + "|" + textEnd + "|" + middleBarStart + "|" + middleBarEnd + "|" + middleBarWidth + "|" + bottomBarStart + "|" + latinFontRatio + "|" + gapRatio + "|" + verticalBias + "|" + extraOffsetRatio + "|" + textMarginDefault + "|" + textMarginMedium + "|" + textMarginShort + "|" + circleCenterYOffset + "|" + circleRadiusHRatio + "|" + circleRadiusWRatio + "|" + strokeHRatio + "|" + circleFontRatio + "|" + invertedCircle + "|" + whiteBackground + "|" + displayText + "|" + stationColor + "|" + routeColor + "|" + routeNumber + "|" + platformNumber + "|" + aspect;
-		final Identifier cached = textureCache.get(cacheKey);
+		final CachedTexture cached = lookup(cacheKey);
 		if (cached != null) {
-			return cached;
+			return cached.identifier;
 		}
 
 		final Font rawFont = getRawFont(fontType);
 		final Font circleRawFont = getRawFont(circleFontType);
 
-		final Identifier id;
 		if (rawFont == null) {
-			id = DynamicTextureCache.instance.getStationName(stationName, aspect).identifier;
-		} else {
-			final NativeImage nativeImage = CRTSignRenderer.render(displayText, stationColor, routeColor, routeNumber, platformNumber, aspect, rawFont, fontSize, circleRawFont, topBarEnd, textEnd, middleBarStart, middleBarEnd, middleBarWidth, bottomBarStart, latinFontRatio, gapRatio, verticalBias, extraOffsetRatio, textMarginDefault, textMarginMedium, textMarginShort, circleCenterYOffset, circleRadiusHRatio, circleRadiusWRatio, strokeHRatio, circleFontRatio, invertedCircle, whiteBackground);
-			if (nativeImage == null) {
-				id = DynamicTextureCache.instance.getStationName(stationName, aspect).identifier;
-			} else {
-				id = registerTexture(nativeImage, "s");
-			}
+			return DynamicTextureCache.instance.getStationName(stationName, aspect).identifier;
 		}
-
-		textureCache.put(cacheKey, id);
+		final NativeImage nativeImage = CRTSignRenderer.render(displayText, stationColor, routeColor, routeNumber, platformNumber, aspect, rawFont, fontSize, circleRawFont, topBarEnd, textEnd, middleBarStart, middleBarEnd, middleBarWidth, bottomBarStart, latinFontRatio, gapRatio, verticalBias, extraOffsetRatio, textMarginDefault, textMarginMedium, textMarginShort, circleCenterYOffset, circleRadiusHRatio, circleRadiusWRatio, strokeHRatio, circleFontRatio, invertedCircle, whiteBackground);
+		if (nativeImage == null) {
+			return DynamicTextureCache.instance.getStationName(stationName, aspect).identifier;
+		}
+		final Identifier id = registerTexture(nativeImage, "s");
+		remember(cacheKey, id, imageBytes(nativeImage), null);
 		return id;
 	}
 
@@ -250,26 +365,22 @@ public class CustomFontTextureCache {
 		final String nextText = extractVisibleText(nextStationName);
 		final int resolution = org.mtr.mod.config.Config.getClient().getDynamicTextureResolution();
 		final String cacheKey = "res" + resolution + "|sib|" + fontType.name() + "|" + displayText + "|" + prevText + "|" + nextText + "|" + lineColor + "|" + flip + "|" + fontSize + "|" + latinFontRatio + "|" + gapRatio + "|" + textColor + "|" + rectColor + "|" + bandWidth + "|" + bandHeight + "|" + rectLeft + "|" + rectLength + "|" + rectHeight + "|" + rightGap + "|" + margin + "|" + prevFontSize + "|" + prevMaxWidth + "|" + prevMaxHeight;
-		final Identifier cached = textureCache.get(cacheKey);
+		final CachedTexture cached = lookup(cacheKey);
 		if (cached != null) {
-			return cached;
+			return cached.identifier;
 		}
 
-		final Identifier id;
 		final Font rawFont = getRawFont(fontType);
 		final Font latinRawFont = getRawFont(fontType != null && fontType.isBoldWeight() ? FontType.SOURCE_SANS_SEMIBOLD : FontType.SOURCE_SANS_REGULAR);
 		if (rawFont == null) {
-			id = DynamicTextureCache.instance.getStationName(stationName, bandWidth / bandHeight).identifier;
-		} else {
-			final NativeImage nativeImage = CRTStationInfoBandRenderer.render(displayText, prevText, nextText, lineColor, flip, bandWidth, bandHeight, rawFont, latinRawFont, fontSize, latinFontRatio, gapRatio, textColor, rectColor, rectLeft, rectLength, rectHeight, rightGap, margin, prevFontSize, prevMaxWidth, prevMaxHeight);
-			if (nativeImage == null) {
-				id = DynamicTextureCache.instance.getStationName(stationName, bandWidth / bandHeight).identifier;
-			} else {
-				id = registerTexture(nativeImage, "sib");
-			}
+			return DynamicTextureCache.instance.getStationName(stationName, bandWidth / bandHeight).identifier;
 		}
-
-		textureCache.put(cacheKey, id);
+		final NativeImage nativeImage = CRTStationInfoBandRenderer.render(displayText, prevText, nextText, lineColor, flip, bandWidth, bandHeight, rawFont, latinRawFont, fontSize, latinFontRatio, gapRatio, textColor, rectColor, rectLeft, rectLength, rectHeight, rightGap, margin, prevFontSize, prevMaxWidth, prevMaxHeight);
+		if (nativeImage == null) {
+			return DynamicTextureCache.instance.getStationName(stationName, bandWidth / bandHeight).identifier;
+		}
+		final Identifier id = registerTexture(nativeImage, "sib");
+		remember(cacheKey, id, imageBytes(nativeImage), null);
 		return id;
 	}
 
@@ -283,28 +394,26 @@ public class CustomFontTextureCache {
 		}
 
 		final int resolution = org.mtr.mod.config.Config.getClient().getDynamicTextureResolution();
-		final String cacheKey = "res" + resolution + "|psd|" + fontType.name() + "|" + circleFontType.name() + "|" + displayText + "|" + prevStationName + "|" + nextStationName + "|" + routeNumber + "|" + stationNumber + "|" + lineColor + "|" + textColor + "|" + groupWidth + "|" + bandHeight + "|" + fontSize + "|" + prevFontSize + "|" + badgeFontSize + "|" + latinFontRatio + "|" + gapRatio + "|" + reverse;
-		final Identifier cached = psdStationSignCache.get(cacheKey);
+		final String prevText = extractVisibleText(prevStationName);
+		final String nextText = extractVisibleText(nextStationName);
+		final String cacheKey = "res" + resolution + "|psd|" + fontType.name() + "|" + circleFontType.name() + "|" + displayText + "|" + prevText + "|" + nextText + "|" + routeNumber + "|" + stationNumber + "|" + lineColor + "|" + textColor + "|" + groupWidth + "|" + bandHeight + "|" + fontSize + "|" + prevFontSize + "|" + badgeFontSize + "|" + latinFontRatio + "|" + gapRatio + "|" + reverse;
+		final CachedTexture cached = lookup(cacheKey);
 		if (cached != null) {
-			return cached;
+			return cached.identifier;
 		}
 
-		final Identifier id;
 		final Font rawFont = getRawFont(fontType);
 		final Font circleRawFont = getRawFont(circleFontType);
 		if (rawFont == null || circleRawFont == null) {
-			id = DynamicTextureCache.instance.getStationName(stationName, groupWidth / bandHeight).identifier;
-		} else {
-			final NativeImage nativeImage = PSDCRTStationSignRenderer.render(displayText, extractVisibleText(prevStationName), extractVisibleText(nextStationName), routeNumber, stationNumber,
-					lineColor, textColor, groupWidth, bandHeight, rawFont, circleRawFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
-			if (nativeImage == null) {
-				id = DynamicTextureCache.instance.getStationName(stationName, groupWidth / bandHeight).identifier;
-			} else {
-				id = registerTexture(nativeImage, "psd");
-			}
+			return DynamicTextureCache.instance.getStationName(stationName, groupWidth / bandHeight).identifier;
 		}
-
-		psdStationSignCache.put(cacheKey, id);
+			final NativeImage nativeImage = PSDCRTStationSignRenderer.render(displayText, prevText, nextText, routeNumber, stationNumber,
+				lineColor, textColor, groupWidth, bandHeight, rawFont, circleRawFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
+		if (nativeImage == null) {
+			return DynamicTextureCache.instance.getStationName(stationName, groupWidth / bandHeight).identifier;
+		}
+		final Identifier id = registerTexture(nativeImage, "psd");
+		remember(cacheKey, id, imageBytes(nativeImage), null);
 		return id;
 	}
 
@@ -340,42 +449,38 @@ public class CustomFontTextureCache {
 		}
 		final String cacheKey = keyBuilder.toString();
 
-		final Identifier cached = fasciaLineMapCache.get(cacheKey);
+		final CachedTexture cached = lookup(cacheKey);
 		if (cached != null) {
-			return cached;
+			return cached.identifier;
 		}
 
-		final Identifier id;
 		final Font nameFont = getRawFont(nameFontType);
 		final Font numberFont = getRawFont(numberFontType);
 		if (nameFont == null || numberFont == null) {
-			id = DynamicTextureCache.instance.getStationName(data.stations().get(0).name(), groupBlocks / bandHeight).identifier;
-		} else {
-			final NativeImage nativeImage = FasciaCRTRouteMapRenderer.render(data, groupBlocks, bandHeight, nameFont, nameFontSize, numberFont, numberFontSize, latinFontRatio, gapRatio, textColor, reverse);
-			if (nativeImage == null) {
-				id = DynamicTextureCache.instance.getStationName(data.stations().get(0).name(), groupBlocks / bandHeight).identifier;
-			} else {
-				id = registerTexture(nativeImage, "map");
-			}
+			return DynamicTextureCache.instance.getStationName(data.stations().get(0).name(), groupBlocks / bandHeight).identifier;
 		}
-
-		fasciaLineMapCache.put(cacheKey, id);
+		final NativeImage nativeImage = FasciaCRTRouteMapRenderer.render(data, groupBlocks, bandHeight, nameFont, nameFontSize, numberFont, numberFontSize, latinFontRatio, gapRatio, textColor, reverse);
+		if (nativeImage == null) {
+			return DynamicTextureCache.instance.getStationName(data.stations().get(0).name(), groupBlocks / bandHeight).identifier;
+		}
+		final Identifier id = registerTexture(nativeImage, "map");
+		remember(cacheKey, id, imageBytes(nativeImage), null);
 		return id;
 	}
 
 	public Identifier getDoorNumberPlateTexture(int number, int lineColor) {
 		final int resolution = org.mtr.mod.config.Config.getClient().getDynamicTextureResolution();
 		final String cacheKey = "res" + resolution + "|dnp|" + number + "|" + lineColor;
-		final Identifier cached = doorNumberPlateCache.get(cacheKey);
+		final CachedTexture cached = lookup(cacheKey);
 		if (cached != null) {
-			return cached;
+			return cached.identifier;
 		}
 
 		final float resolutionScale = Math.min((float) Math.pow(2, resolution + 5), 1024.0F) / 60.0F;
 		final int sidePx = Math.max(8, Math.round(0.3F * 120.0F * resolutionScale));
 
-		final Identifier id;
 		final Font rawFont = getRawFont(FontType.SOURCE_SANS_3);
+		final Identifier id;
 		if (rawFont == null) {
 			id = createSolidPlateTexture(lineColor, sidePx);
 		} else {
@@ -387,7 +492,7 @@ public class CustomFontTextureCache {
 			}
 		}
 
-		doorNumberPlateCache.put(cacheKey, id);
+		remember(cacheKey, id, (long) sidePx * (long) sidePx * 4L, null);
 		return id;
 	}
 
@@ -487,81 +592,28 @@ public class CustomFontTextureCache {
 	public Identifier registerWebTexture(NativeImage nativeImage) {
 		return registerTexture(nativeImage, "web");
 	}
-	private final Map<Integer, Identifier> solidColorCache = new HashMap<>();
-	private final Map<String, Identifier> doorNumberPlateCache = new HashMap<>();
-	private final Map<String, Identifier> psdStationSignCache = new HashMap<>();
-	private final Map<String, Identifier> fasciaLineMapCache = new HashMap<>();
-
 
 	public Identifier getSolidColorTexture(int color) {
-		final Identifier cached = solidColorCache.get(color);
+		final String cacheKey = "solid|" + color;
+		final CachedTexture cached = lookup(cacheKey);
 		if (cached != null) {
-			return cached;
+			return cached.identifier;
 		}
 		final NativeImage nativeImage = new NativeImage(1, 1, false);
 		// NativeImage.setPixelColor 期望 ABGR（见 FontRenderUtils.toNativeImage），而 color 为 ARGB，需重排字节
 		final int abgr = ((color >>> 24) & 0xFF) << 24 | (color & 0xFF) << 16 | ((color >>> 8) & 0xFF) << 8 | ((color >>> 16) & 0xFF);
 		nativeImage.setPixelColor(0, 0, abgr);
 		final Identifier id = registerTexture(nativeImage, "solid");
-		solidColorCache.put(color, id);
+		remember(cacheKey, id, 64L, null);
 		return id;
 	}
 
 	public void clearCache() {
-		final List<Identifier> textures = new ArrayList<>();
-		textures.addAll(textureCache.values());
-		fittedTextureCache.values().forEach(value -> textures.add(value.identifier));
-		textures.addAll(solidColorCache.values());
-		textures.addAll(doorNumberPlateCache.values());
-		textures.addAll(psdStationSignCache.values());
-		textures.addAll(fasciaLineMapCache.values());
+		for (final CachedTexture entry : textureCache.values()) {
+			queueDestroy(entry.identifier);
+		}
 		textureCache.clear();
-		fittedTextureCache.clear();
-		solidColorCache.clear();
-		doorNumberPlateCache.clear();
-		psdStationSignCache.clear();
-		fasciaLineMapCache.clear();
+		cachedBytes = 0L;
 		rawFonts.clear();
-		enqueueTexturesForDestroy(textures);
-	}
-
-	public void clearFittedTextureCache() {
-		final List<Identifier> textures = new ArrayList<>();
-		textures.addAll(textureCache.values());
-		fittedTextureCache.values().forEach(value -> textures.add(value.identifier));
-		// 纯色纹理的 GPU 资源随纹理队列延迟销毁，缓存必须一并清掉，
-		// 否则下次 getSolidColorTexture 会返回已销毁的 Identifier（GL 句柄可能已被
-		// 其他纹理复用），导致线路色矩形显示成别的颜色。
-		textures.addAll(solidColorCache.values());
-		textureCache.clear();
-		fittedTextureCache.clear();
-		solidColorCache.clear();
-		enqueueTexturesForDestroy(textures);
-	}
-
-	private static final long TEXTURE_DESTROY_DELAY_MS = 2000L;
-
-	private static final class PendingTextures {
-		private final List<Identifier> textures;
-		private final long enqueuedAt;
-
-		private PendingTextures(List<Identifier> textures) {
-			this.textures = textures;
-			this.enqueuedAt = System.currentTimeMillis();
-		}
-	}
-
-	private final Deque<PendingTextures> pendingDestroy = new ArrayDeque<>();
-
-	private void enqueueTexturesForDestroy(List<Identifier> textures) {
-		if (!textures.isEmpty()) {
-			pendingDestroy.addLast(new PendingTextures(textures));
-		}
-		final long now = System.currentTimeMillis();
-		final org.mtr.mapping.holder.TextureManager textureManager = MinecraftClient.getInstance().getTextureManager();
-		while (!pendingDestroy.isEmpty() && now - pendingDestroy.peekFirst().enqueuedAt >= TEXTURE_DESTROY_DELAY_MS) {
-			final PendingTextures oldest = pendingDestroy.removeFirst();
-			oldest.textures.forEach(textureManager::destroyTexture);
-		}
 	}
 }

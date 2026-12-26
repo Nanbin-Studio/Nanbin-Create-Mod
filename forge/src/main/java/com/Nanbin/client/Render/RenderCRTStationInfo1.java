@@ -89,22 +89,12 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 	private static final float PREV_MAX_HEIGHT = 0.18F;
 
 	/** MTR 的 Render 加载早于 BlockEntity，且字体纹理有缓存，需定时强制刷新 */
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-
-	private long lastRefreshTime = 0;
-
 	public RenderCRTStationInfo1(Argument dispatcher) {
 		super(dispatcher);
 	}
 
 	@Override
 	public void render(BlockCRTStationInfo1.BlockEntity entity, float tickDelta, GraphicsHolder graphicsHolder, int light, int overlay) {
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld2();
 		if (world == null) {
 			return;
@@ -143,10 +133,45 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 		final Station station = findStationForRender(pos);
 		final String stationName = station != null ? station.getName() : TranslationProvider.GUI_MTR_UNTITLED.getString();
 
-		// 上一站名 / 下一站名（依据保存的站台选择确定线路，取该线路当前站的前/后一站）
-		final String previousStationName = findPreviousStationName(entity);
-		final String nextStationName = findNextStationName(entity);
-		final int lineColor = findLineColor(entity);
+		// 上一站名 / 下一站名 / 线路色：共用一次线路遍历，避免每帧重复扫描 simplifiedRoutes
+		String previousStationName = null;
+		String nextStationName = null;
+		int lineColor = RECT_COLOR;
+		try {
+			final LongAVLTreeSet firstLineSelected = getFirstLineSelected(entity);
+			if (firstLineSelected != null && !firstLineSelected.isEmpty()) {
+				final long platformId = firstLineSelected.firstLong();
+				boolean bandRouteFound = false;
+				for (final SimplifiedRoute route : MinecraftClientData.getInstance().simplifiedRoutes) {
+					final int index = route.getPlatformIndex(platformId);
+					if (index < 0) {
+						continue;
+					}
+					if (!bandRouteFound) {
+						bandRouteFound = true;
+						lineColor = route.getColor() | 0xFF000000;
+						if (index + 1 < route.getPlatforms().size()) {
+							nextStationName = route.getPlatforms().get(index + 1).getStationName();
+						} else if (route.getCircularState() != Route.CircularState.NONE && !route.getPlatforms().isEmpty()) {
+							nextStationName = route.getPlatforms().get(0).getStationName();
+						}
+					}
+					if (index > 0) {
+						previousStationName = route.getPlatforms().get(index - 1).getStationName();
+						break;
+					} else if (route.getCircularState() != Route.CircularState.NONE && !route.getPlatforms().isEmpty()) {
+						previousStationName = route.getPlatforms().get(route.getPlatforms().size() - 1).getStationName();
+						break;
+					}
+				}
+			}
+		} catch (Exception e) {
+			InitClient.LOGGER.error("[RenderCRTStationInfo1]: failed to resolve band station info", e);
+			// 回退到逐项解析，保持旧版某一项异常不影响其他项的容错语义
+			previousStationName = findPreviousStationName(entity);
+			nextStationName = findNextStationName(entity);
+			lineColor = findLineColor(entity);
+		}
 
 		// 灰色矩形 + 本站名 + 上一站名 + 右侧线路指示合成一张纹理，一次绘制
 		final Identifier textureId = CustomFontTextureCache.instance.getStationInfoBandTexture(
@@ -268,7 +293,7 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 		}
 	}
 
-	/** 取选中线路当前站的后一站站名；当前站不在任何线路、或已是末站（且非环线）时返回 null。 */
+	/** 取选中线路当前站的后一站站名（单次解析异常时的兼容回退）；无匹配或已是末站且非环线时返回 null。 */
 	private String findNextStationName(BlockCRTStationInfo1.BlockEntity entity) {
 		try {
 			final LongAVLTreeSet firstLineSelected = getFirstLineSelected(entity);
@@ -276,14 +301,13 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 				return null;
 			}
 			final long platformId = firstLineSelected.firstLong();
-			final MinecraftClientData clientData = MinecraftClientData.getInstance();
-			for (final SimplifiedRoute route : clientData.simplifiedRoutes) {
+			for (final SimplifiedRoute route : MinecraftClientData.getInstance().simplifiedRoutes) {
 				final int index = route.getPlatformIndex(platformId);
 				if (index >= 0) {
 					if (index + 1 < route.getPlatforms().size()) {
 						return route.getPlatforms().get(index + 1).getStationName();
-					} else if (route.getCircularState() != Route.CircularState.NONE && !route.getPlatforms().isEmpty()) {
-						// 环线：末站的后一站是首站
+					}
+					if (route.getCircularState() != Route.CircularState.NONE && !route.getPlatforms().isEmpty()) {
 						return route.getPlatforms().get(0).getStationName();
 					}
 					return null;
@@ -295,7 +319,7 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 		return null;
 	}
 
-	/** 解析选中平台所在线路的颜色（RGB）；无线路时返回灰色。 */
+	/** 取选中平台所在线路的颜色（RGB）；无线路时返回灰色（兼容回退）。 */
 	private int findLineColor(BlockCRTStationInfo1.BlockEntity entity) {
 		try {
 			final LongAVLTreeSet firstLineSelected = getFirstLineSelected(entity);
@@ -303,8 +327,7 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 				return RECT_COLOR;
 			}
 			final long platformId = firstLineSelected.firstLong();
-			final MinecraftClientData clientData = MinecraftClientData.getInstance();
-			for (final SimplifiedRoute route : clientData.simplifiedRoutes) {
+			for (final SimplifiedRoute route : MinecraftClientData.getInstance().simplifiedRoutes) {
 				if (route.getPlatformIndex(platformId) >= 0) {
 					return route.getColor() | 0xFF000000;
 				}
@@ -315,15 +338,7 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 		return RECT_COLOR;
 	}
 
-	private LongAVLTreeSet getFirstLineSelected(BlockCRTStationInfo1.BlockEntity entity) {
-		final List<LongAVLTreeSet> selectedIds = entity.getSelectedIds();
-		if (selectedIds == null || selectedIds.isEmpty()) {
-			return null;
-		}
-		return selectedIds.get(0);
-	}
-
-	/** 取选中线路当前站的前一站站名；当前站不在任何线路、或已是首站（且非环线）时返回 null。 */
+	/** 取选中线路当前站的前一站站名（单次解析异常时的兼容回退）；无匹配或已是首站且非环线时返回 null。 */
 	private String findPreviousStationName(BlockCRTStationInfo1.BlockEntity entity) {
 		try {
 			final LongAVLTreeSet firstLineSelected = getFirstLineSelected(entity);
@@ -331,13 +346,12 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 				return null;
 			}
 			final long platformId = firstLineSelected.firstLong();
-			final MinecraftClientData clientData = MinecraftClientData.getInstance();
-			for (final SimplifiedRoute route : clientData.simplifiedRoutes) {
+			for (final SimplifiedRoute route : MinecraftClientData.getInstance().simplifiedRoutes) {
 				final int index = route.getPlatformIndex(platformId);
 				if (index > 0) {
 					return route.getPlatforms().get(index - 1).getStationName();
-				} else if (index == 0 && route.getCircularState() != Route.CircularState.NONE && !route.getPlatforms().isEmpty()) {
-					// 环线：首站的前一站是末站
+				}
+				if (index == 0 && route.getCircularState() != Route.CircularState.NONE && !route.getPlatforms().isEmpty()) {
 					return route.getPlatforms().get(route.getPlatforms().size() - 1).getStationName();
 				}
 			}
@@ -345,6 +359,14 @@ public class RenderCRTStationInfo1 extends BlockEntityRenderer<BlockCRTStationIn
 			InitClient.LOGGER.error("[RenderCRTStationInfo1]: failed to resolve previous station", e);
 		}
 		return null;
+	}
+
+	private LongAVLTreeSet getFirstLineSelected(BlockCRTStationInfo1.BlockEntity entity) {
+		final List<LongAVLTreeSet> selectedIds = entity.getSelectedIds();
+		if (selectedIds == null || selectedIds.isEmpty()) {
+			return null;
+		}
+		return selectedIds.get(0);
 	}
 
 	/** 优先精确匹配方块所在站区域；其次找最近的站台所属站；最后取全图最近的站。 */

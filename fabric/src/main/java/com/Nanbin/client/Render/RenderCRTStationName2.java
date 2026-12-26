@@ -23,9 +23,6 @@ import org.mtr.mod.render.QueuedRenderLayer;
 import org.mtr.mod.render.RenderRouteBase;
 import org.mtr.mod.render.StoredMatrixTransformations;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import static org.mtr.mod.InitClient.findStation;
 
 
@@ -64,12 +61,6 @@ public class RenderCRTStationName2 extends BlockEntityRenderer<BlockCRTStationNa
 	private static final boolean INVERTED_CIRCLE = true;
 
 	/** MTR 的 Render 加载早于 BlockEntity，且字体纹理有缓存，需定时强制刷新 */
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-
-	private long lastRefreshTime = 0;
-	/** 调试用：记录每个站名牌最近一次的解析状态 (posKey → stateKey) */
-	private static final Map<Long, String> lastDebugStates = new HashMap<>();
-
 	public RenderCRTStationName2(Argument dispatcher, boolean showLogo) {
 		super(dispatcher);
 	}
@@ -77,12 +68,6 @@ public class RenderCRTStationName2 extends BlockEntityRenderer<BlockCRTStationNa
 	@Override
 	public void render(BlockCRTStationName2.BlockEntity entity, float tickDelta, GraphicsHolder graphicsHolder, int light, int overlay) {
 		// MTR 的 Render 加载早于 BlockEntity，纹理缓存不随数据/布局变化失效，故每秒强制清一次。
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld2();
 		if (world == null) return;
 
@@ -155,14 +140,5 @@ public class RenderCRTStationName2 extends BlockEntityRenderer<BlockCRTStationNa
 			graphicsHolder.pop();
 		});
 
-		final String stationColorHex = String.format("#%06X", stationColor);
-		final Platform debugPlatform = (savedPlatformId != 0) ? MinecraftClientData.getInstance().platformIdMap.get(savedPlatformId) : null;
-
-		final boolean debugRouteSynced = !syncedRouteNumber.isEmpty();
-		final String debugRouteNum = routeNumber.isEmpty() ? "N/A" : routeNumber;
-		final String debugRouteColorHex = String.format("#%06X", routeColor);
-		final String platName = (debugPlatform != null) ? debugPlatform.getName() : "N/A";
-		final int routesCount = (debugPlatform != null) ? debugPlatform.routes.size() : 0;
-		final String stateKey = savedPlatformId + "|" + (debugPlatform != null) + "|" + routesCount + "|" + debugRouteColorHex + "|" + debugRouteNum + "|" + platName + "|" + debugRouteSynced;
 	}
 }
