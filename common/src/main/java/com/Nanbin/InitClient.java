@@ -1,10 +1,12 @@
 package com.Nanbin;
 
 import com.Nanbin.client.ClientData.NanbinClientConfig;
+import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignRegistry;
 import com.Nanbin.client.Drawing.NanbinSignLoader;
 import com.Nanbin.client.Drawing.RouteMapOverride;
 import com.Nanbin.client.FiltersGroup.FiltersGroup;
 import com.Nanbin.client.FiltersGroup.FiltersMenu;
+import com.Nanbin.client.JavaScriptSupport.CRTJsSignLoader;
 import com.Nanbin.client.Registry.BlockColor;
 import com.Nanbin.client.Registry.BlockEntityRender;
 import com.Nanbin.client.Registry.RenderLayerReg;
@@ -33,11 +35,34 @@ public class InitClient {
         ClientinitSteps.put("BlockEntityRender", BlockEntityRender::init);
         ClientinitSteps.put("BlockColor", BlockColor::init);
         ClientinitSteps.put("NanbinSignLoader", NanbinSignLoader::register);
+        // CRT sign presets (signs.json / crt_signs.json) for the CRT editor.
+        ClientinitSteps.put("CRTSignRegistry", CRTSignRegistry::register);
+        // CRT whole-sign JS style list (crt_js_signs_config.json).
+        ClientinitSteps.put("CRTJsSignLoader", CRTJsSignLoader::register);
+        // Resource-pack font overrides: clear font/text caches after every resource reload.
+        ClientinitSteps.put("FontReload", InitClient::registerFontReloadListener);
         // CRT 元素默认内边距：与 NanbinSignLoader 共用 MTR 的资源重载回调
         ClientinitSteps.put("CRTSignPaddingConfig", CRTSignPaddingConfig::register);
         ClientinitSteps.put("RouteMapOverride", InitClient::initRouteMapOverride);
 
         runClientInitSteps(ClientinitSteps);
+    }
+
+    /**
+     * Clear caches that hold rasterized or measured text when a resource pack changes.
+     * The font objects themselves are cached in {@code CustomFontTextureCache}; clearing
+     * them makes the resource-pack font effective on the next frame.
+     */
+    private static void registerFontReloadListener() {
+        mtr.client.CustomResources.registerReloadListener(resourceManager -> {
+            try {
+                com.Nanbin.client.Drawing.CustomFontTextureCache.instance.clearCache();
+                com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutPainter.clearCaches();
+                com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker.clearCaches();
+            } catch (Throwable t) {
+                LOGGER.warn("Failed to clear font/text texture caches after resource reload", t);
+            }
+        });
     }
 
     /** 每次启动游戏后按配置拉取线路图并覆盖；同时挂上每 tick 的自动恢复。 */

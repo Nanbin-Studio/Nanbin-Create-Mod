@@ -5,6 +5,8 @@ import mtr.client.Config;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.resource.Resource;
+import net.minecraft.resource.ResourceManager;
 import net.minecraft.util.Identifier;
 
 import java.awt.*;
@@ -15,6 +17,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.Nanbin.Init.LOGGER;
@@ -380,13 +383,41 @@ public class CustomFontTextureCache {
 		return rawFont;
 	}
 
+	/**
+	 * Load a font, preferring resource packs ({@code assets/nanbin/font/...}) and falling
+	 * back to the copy bundled in the mod jar. This lets a resource pack replace the font
+	 * by shipping a file with the same resource id; F3+T / applying resource packs clears
+	 * the font cache and picks the new file up on the next frame.
+	 */
 	private Font loadFont(FontType fontType) {
+		final Identifier resourceId = fontType.resourceId();
+		try {
+			final MinecraftClient client = MinecraftClient.getInstance();
+			if (client != null) {
+				final ResourceManager resourceManager = client.getResourceManager();
+				if (resourceManager != null) {
+					final Optional<Resource> resource = resourceManager.getResource(resourceId);
+					if (resource.isPresent()) {
+						try (InputStream is = resource.get().getInputStream()) {
+							final Font font = Font.createFont(Font.TRUETYPE_FONT, is);
+							LOGGER.info("Font [{}] loaded from resource pack: {} (family={})", fontType.name(), resourceId, font.getFamily());
+							return font;
+						}
+					}
+				}
+			}
+		} catch (Throwable t) {
+			// Resource manager not ready or the resource-pack font is broken: use the bundled font.
+			LOGGER.warn("Font [{}] from resource pack {} could not be used ({}), falling back to bundled font", fontType.name(), resourceId, t.toString());
+		}
 		try (InputStream is = getClass().getResourceAsStream(fontType.path)) {
 			if (is == null) {
 				LOGGER.error("Font file not found: {} ({})", fontType.path, fontType.displayName);
 				return null;
 			}
-			return Font.createFont(Font.TRUETYPE_FONT, is);
+			final Font font = Font.createFont(Font.TRUETYPE_FONT, is);
+			LOGGER.info("Font [{}] loaded from bundled jar: {} (family={})", fontType.name(), fontType.path, font.getFamily());
+			return font;
 		} catch (Exception e) {
 			LOGGER.error("Failed to load font [{}] from {}", fontType.name(), fontType.path, e);
 			return null;
