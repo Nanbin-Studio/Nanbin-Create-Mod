@@ -16,7 +16,7 @@ The original project is a web-based editor for Chongqing Rail Transit-style sign
 This project acknowledges and thanks the original author for making the editor available as open source. The use of this code does not imply that the original author endorses or is affiliated with Nanbin Create Mod.
 
 ## Official Website
--   Introduce: https://lieh-sad.github.io/nanbin
+-   Introduce: https://nanbin-studio.github.io/
 -   Wiki: https://lieh-sad.github.io/Minecraft-Transit-Railway-Wiki
--   Issue Report: https://github.com/LIEH-SAD/Nanbin-Create-Mod/issues
+-   Issue Report: https://github.com/Nanbin-Studio/Nanbin-Create-Mod/issues
 -   Download: https://modrinth.com/mod/nanbin-create-mod
